@@ -75,6 +75,18 @@ h3{margin:0 0 6px;font-size:14px}
 .model{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);cursor:grab;font-size:13px;user-select:none}
 .model .dot{width:8px;height:8px;border-radius:50%}
 .model.gone{text-decoration:line-through;opacity:.5;cursor:not-allowed}
+.vtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;align-items:center}
+.vt{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:16px;padding:3px 10px;cursor:pointer;font-size:12px}
+.vt.on{border-color:var(--accent);background:var(--chip)}
+.vt .dot{width:8px;height:8px;border-radius:50%}
+.search{flex:1;min-width:120px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:16px;padding:4px 10px;font-size:12px}
+#palette{max-height:132px;overflow:auto;align-content:flex-start}
+.older{width:100%}.older summary{font-size:12px;color:var(--muted);cursor:pointer}
+.older[open]{display:flex;flex-wrap:wrap;gap:8px}.older[open] summary{width:100%}
+.slot .model{flex-wrap:wrap}
+.eff{display:flex;gap:2px;margin-left:auto}
+.eff b{font-size:10px;font-weight:600;padding:1px 5px;border-radius:4px;background:var(--chip);color:var(--muted);cursor:pointer}
+.eff b.on{background:var(--accent);color:#fff}
 .slot{background:var(--panel);border:2px dashed var(--line);border-radius:10px;padding:10px;min-height:92px}
 .slot.over{border-color:var(--accent);background:var(--chip)}
 .slot .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:600;gap:6px}
@@ -220,37 +232,47 @@ h3{margin:0 0 6px;font-size:14px}
         <div class="actions" style="margin:0 0 8px"><b>오케스트레이터</b>
           <select class="btn"><option>Claude Opus 5.5</option><option>Claude Sonnet 5.5</option></select>
           <span class="note" style="margin:0">새 콘솔 탭부터 적용</span></div>
-        <div class="palette" id="palette">
-          <div class="pgroup">Claude · 별칭 자동 추적</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--claude)"></span>opus</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--claude)"></span>sonnet</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--claude)"></span>haiku</div>
-          <div class="pgroup">Codex · models_cache.json 13:28 갱신 · 새 모델 1</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>gpt-6.2-astra <span class="badge">고사용량</span></div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>gpt-6.1-terra</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>gpt-6-luna</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>gpt-6-sol <span class="badge" style="color:var(--ok)">NEW</span></div>
-          <div class="pgroup">Gemini · agy models 13:30 갱신</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--gemini)"></span>gemini-4-hydrogen-high</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--gemini)"></span>gemini-3.8-flash-medium</div>
-          <div class="model gone" title="목록에서 사라짐 → 대체 적용됨"><span class="dot" style="background:var(--gemini)"></span>gemini-3.1-pro-high <span class="badge">중단</span></div>
-          <div class="pgroup">Local · D:\AI\models 검사</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--local)"></span>qwen3.5-9b <span class="badge">6.2GiB</span></div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--local)"></span>glm-4.6v-flash <span class="badge">7.0GiB</span></div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--local)"></span>qwen3.6-27b <span class="badge">단독 · 18GiB</span></div>
+        <div class="vtabs">
+          <button class="vt on" data-f="codex"><span class="dot" style="background:var(--codex)"></span>Codex <span class="badge">8</span></button>
+          <button class="vt" data-f="claude"><span class="dot" style="background:var(--claude)"></span>Claude <span class="badge">3</span></button>
+          <button class="vt" data-f="gemini"><span class="dot" style="background:var(--gemini)"></span>Gemini <span class="badge">3</span></button>
+          <button class="vt" data-f="local"><span class="dot" style="background:var(--local)"></span>Local <span class="badge">3</span></button>
+          <input class="search" placeholder="🔍 모델 검색" id="msearch">
         </div>
+        <div class="palette" id="palette">
+          <div class="model" data-v="claude" draggable="true" data-eff="low,medium,high,xhigh,max"><span class="dot" style="background:var(--claude)"></span>opus</div>
+          <div class="model" data-v="claude" draggable="true" data-eff="low,medium,high,xhigh,max"><span class="dot" style="background:var(--claude)"></span>sonnet</div>
+          <div class="model" data-v="claude" draggable="true" data-eff="-"><span class="dot" style="background:var(--claude)"></span>haiku</div>
+          <div class="model" data-v="codex" draggable="true" data-eff="low,medium,high,xhigh"><span class="dot" style="background:var(--codex)"></span>gpt-6.2-sol</div>
+          <div class="model" data-v="codex" draggable="true" data-eff="medium,high,xhigh,max"><span class="dot" style="background:var(--codex)"></span>gpt-6.2-astra <span class="badge">고사용량</span></div>
+          <div class="model" data-v="codex" draggable="true" data-eff="low,medium,high"><span class="dot" style="background:var(--codex)"></span>gpt-6.1-terra</div>
+          <div class="model" data-v="codex" draggable="true" data-eff="low,medium"><span class="dot" style="background:var(--codex)"></span>gpt-6-luna</div>
+          <div class="model" data-v="codex" draggable="true" data-eff="low,medium,high,xhigh"><span class="dot" style="background:var(--codex)"></span>gpt-6-sol <span class="badge" style="color:var(--ok)">NEW</span></div>
+          <details class="older" data-v="codex"><summary>이전 세대 3개 (gpt-5.6-*)</summary>
+            <div class="model" data-v="codex" draggable="true" data-eff="low,medium,high"><span class="dot" style="background:var(--codex)"></span>gpt-5.6-sol</div>
+            <div class="model" data-v="codex" draggable="true" data-eff="low,medium,high"><span class="dot" style="background:var(--codex)"></span>gpt-5.6-terra</div>
+            <div class="model" data-v="codex" draggable="true" data-eff="low,medium"><span class="dot" style="background:var(--codex)"></span>gpt-5.6-luna</div>
+          </details>
+          <div class="model" data-v="gemini" draggable="true" data-eff="low,medium,high,xhigh" title="agy 목록 4개(-low~-xhigh)를 한 카드로 묶음"><span class="dot" style="background:var(--gemini)"></span>gemini-4-hydrogen</div>
+          <div class="model" data-v="gemini" draggable="true" data-eff="low,medium,high"><span class="dot" style="background:var(--gemini)"></span>gemini-3.8-flash</div>
+          <div class="model gone" data-v="gemini" title="목록에서 사라짐 → 대체 적용됨"><span class="dot" style="background:var(--gemini)"></span>gemini-3.1-pro <span class="badge">중단</span></div>
+          <div class="model" data-v="local" draggable="true" data-eff="-"><span class="dot" style="background:var(--local)"></span>qwen3.5-9b <span class="badge">6.2GiB</span></div>
+          <div class="model" data-v="local" draggable="true" data-eff="-"><span class="dot" style="background:var(--local)"></span>glm-4.6v-flash <span class="badge">7.0GiB</span></div>
+          <div class="model" data-v="local" draggable="true" data-eff="-"><span class="dot" style="background:var(--local)"></span>qwen3.6-27b <span class="badge">단독 · 18GiB</span></div>
+        </div>
+        <p class="note">카드 = 모델 하나. 추론 레벨은 슬롯에 놓은 뒤 카드 안에서 고름(그 모델이 지원하는 레벨만 표시). 갱신: Codex 13:28 · Gemini 13:30 · Local 시작 시</p>
       </div>
       <div class="grid">
         <div class="slot"><div class="sh">🧠 strategist <span class="rec">✔ 추천 유지</span></div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--claude)"></span>claude-main · opus</div></div>
+          <div class="model" draggable="true" data-eff="low,medium,high,xhigh,max"><span class="dot" style="background:var(--claude)"></span>claude-main · opus</div></div>
         <div class="slot"><div class="sh">🛠️ engineer <span class="rec" style="color:var(--warn)">⚠ Codex 5h 71% → Claude 우선</span></div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>codex-main · gpt-6.2-sol</div></div>
+          <div class="model" draggable="true" data-eff="low,medium,high,xhigh"><span class="dot" style="background:var(--codex)"></span>codex-main · gpt-6.2-sol</div></div>
         <div class="slot"><div class="sh">🔍 reviewer</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>codex-critic · gpt-6.2-sol</div></div>
+          <div class="model" draggable="true" data-eff="low,medium,high,xhigh"><span class="dot" style="background:var(--codex)"></span>codex-critic · gpt-6.2-sol</div></div>
         <div class="slot"><div class="sh">🖱️ computer-use</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>codex-main · gpt-6.1-terra</div></div>
+          <div class="model" draggable="true" data-eff="low,medium,high"><span class="dot" style="background:var(--codex)"></span>codex-main · gpt-6.1-terra</div></div>
         <div class="slot"><div class="sh">🖼️ multimodal <span class="rec" style="color:var(--muted)">↻ 3.1-pro 중단 → 자동 대체</span></div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--gemini)"></span>gemini · 4-hydrogen-high</div></div>
+          <div class="model" draggable="true" data-eff="low,medium,high,xhigh"><span class="dot" style="background:var(--gemini)"></span>gemini · 4-hydrogen</div></div>
         <div class="slot"><div class="sh">♻️ 소진 시 대체</div>
           <div class="model" draggable="true"><span class="dot" style="background:var(--local)"></span>qwen3.5-9b</div>
           <div class="model" draggable="true" style="margin-top:6px"><span class="dot" style="background:var(--local)"></span>glm-4.6v-flash</div></div>
@@ -379,13 +401,30 @@ document.getElementById('close').onclick=()=>{clearInterval(timer);stream.classL
 // 슬라이더
 document.querySelectorAll('.row input[type=range]').forEach(r=>{
   const o=r.nextElementSibling,u=o.textContent.replace(/[\d.]/g,'');r.oninput=()=>o.textContent=r.value+u;});
+// 모델 팔레트: 벤더 필터 + 검색
+let vf='codex';
+function filt(){const q=document.getElementById('msearch').value.toLowerCase();
+  document.querySelectorAll('#palette>.model,#palette>.older').forEach(m=>{
+    m.style.display=(m.dataset.v===vf&&m.textContent.toLowerCase().includes(q))?'':'none'})}
+document.querySelectorAll('.vt').forEach(t=>t.onclick=()=>{document.querySelectorAll('.vt').forEach(e=>e.classList.remove('on'));t.classList.add('on');vf=t.dataset.f;filt()});
+document.getElementById('msearch').oninput=filt;filt();
+// 슬롯 안 카드에 추론 레벨 선택 붙이기(지원 레벨만)
+const short={low:'L',medium:'M',high:'H',xhigh:'XH',max:'MAX'};
+function addEff(m,pick){m.querySelector('.eff')?.remove();
+  const l=(m.dataset.eff||'-').split(',');if(l[0]==='-')return;
+  const e=document.createElement('span');e.className='eff';
+  l.forEach(x=>{const b=document.createElement('b');b.textContent=short[x];b.title=x;if(x===(pick||l[Math.min(1,l.length-1)]))b.classList.add('on');
+    b.onclick=ev=>{ev.stopPropagation();e.querySelectorAll('b').forEach(y=>y.classList.remove('on'));b.classList.add('on')};e.appendChild(b)});
+  m.appendChild(e)}
+document.querySelectorAll('.slot .model').forEach(m=>addEff(m));
 // 드래그앤드롭
 let dragged=null;
 document.addEventListener('dragstart',e=>{if(e.target.classList?.contains('model'))dragged=e.target});
 document.querySelectorAll('.slot,#palette').forEach(z=>{
   z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('over')});
   z.addEventListener('dragleave',()=>z.classList.remove('over'));
-  z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('over');if(dragged)z.appendChild(dragged)});
+  z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('over');if(!dragged)return;
+    if(z.id==='palette'){dragged.querySelector('.eff')?.remove();z.appendChild(dragged);filt()}else{z.appendChild(dragged);addEff(dragged)}});
 });
 // 분할선
 const split=document.getElementById('split'),con=document.getElementById('console');
