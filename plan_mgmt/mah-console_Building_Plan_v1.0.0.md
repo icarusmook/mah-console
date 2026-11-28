@@ -6,7 +6,7 @@
 - 이전 초안: `old/mah-console_Building_Plan_v0.1.0.md`
 - 작성일: 2026-11-28
 - 확정 목업: `docs/gui-mockup.html` (커밋 `7c0e39f`)
-- 짝 문서: `D:\AI\multiagent-harness\plan_mgmt\MAH_Building_Plan_v1.0.0.md` (하네스 변경)
+- 짝 문서: `D:\AI\multiagent-harness\plan_mgmt\MAH_Building_Plan_v1.0.1.md` (하네스 변경)
 
 ## 1. 목적
 
