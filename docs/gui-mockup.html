@@ -1,4 +1,4 @@
-<!-- mah-console GUI 구성 목업(샘플 데이터, 동작은 드래그앤드롭·탭·슬라이더·분할선만) -->
+<!-- mah-console GUI 구성 목업 v2(샘플 데이터, 동작은 탭·드래그앤드롭·슬라이더·분할선·에이전트 스트림만) -->
 <!doctype html>
 <html lang="ko">
 <head>
@@ -18,155 +18,259 @@
 :root[data-theme="dark"]{--bg:#0d1016;--panel:#161a22;--line:#2a2f3a;--text:#e5e7eb;--muted:#9ca3af;--chip:#222734;}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,"Malgun Gothic",sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-header{display:flex;align-items:center;gap:16px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
-header h1{font-size:16px;margin:0 8px 0 0}
+code{font-family:Consolas,monospace;font-size:12.5px}
+
+/* 상단: 사용량 */
+.top{display:flex;align-items:center;gap:14px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top h1{font-size:16px;margin:0}
 .usage{display:flex;gap:10px;flex-wrap:wrap;flex:1}
-.vendor{display:flex;align-items:center;gap:8px;padding:4px 10px;border:1px solid var(--line);border-radius:8px}
-.vendor .dot{width:10px;height:10px;border-radius:50%}
-.gauge{width:70px}
-.gauge small{display:flex;justify-content:space-between;color:var(--muted);font-size:11px}
-.bar{height:6px;background:var(--chip);border-radius:3px;position:relative;overflow:visible}
-.bar i{display:block;height:100%;border-radius:3px}
-.bar b{position:absolute;top:-3px;width:2px;height:12px;background:var(--bad)}
-.stale{opacity:.45}
-.badge{font-size:11px;padding:1px 6px;border-radius:10px;background:var(--chip);color:var(--muted)}
+.vendor{display:flex;align-items:center;gap:12px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;border-left:4px solid var(--c)}
+.vhead{display:flex;flex-direction:column;min-width:64px}
+.vhead b{font-size:13px}
+.state{font-size:12px;font-weight:600}
+.state.ok{color:var(--ok)}.state.warn{color:var(--warn)}.state.bad{color:var(--bad)}.state.stale{color:var(--muted)}
+.gauge{width:112px}
+.gbar{height:18px;background:var(--chip);border-radius:5px;position:relative;overflow:hidden}
+.gbar i{position:absolute;inset:0 auto 0 0;border-radius:5px}
+.gbar span{position:relative;display:block;text-align:center;font-size:12px;font-weight:700;line-height:18px;font-variant-numeric:tabular-nums}
+.greset{text-align:center;font-size:11px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.badge{font-size:11px;padding:1px 7px;border-radius:10px;background:var(--chip);color:var(--muted);white-space:nowrap}
+
+/* 프로젝트 탭 */
+.ptabs{display:flex;gap:2px;padding:6px 16px 0;background:var(--bg);border-bottom:1px solid var(--line);overflow-x:auto}
+.ptab{padding:7px 14px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;cursor:pointer;display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:13px}
+.ptab.on{background:var(--panel);border-color:var(--line);font-weight:600}
+.ptab .live{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.ptab .idle{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.ptab .q{font-size:11px;color:var(--muted)}
+
 main{flex:1;display:flex;min-height:0}
 nav{width:56px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:4px}
 nav button{width:44px;height:44px;border:0;border-radius:10px;background:none;font-size:20px;cursor:pointer;position:relative;color:var(--text)}
 nav button.on{background:var(--chip)}
 nav button .n{position:absolute;top:4px;right:4px;background:var(--bad);color:#fff;font-size:10px;border-radius:8px;padding:0 4px}
-#left{flex:1;overflow:auto;padding:16px;min-width:320px}
+#left{flex:1;overflow:auto;padding:16px;min-width:320px;position:relative}
 #split{width:6px;cursor:col-resize;background:var(--line)}
-#console{width:42%;min-width:280px;background:var(--term-bg);color:var(--term-text);display:flex;flex-direction:column}
+#console{width:40%;min-width:280px;background:var(--term-bg);color:var(--term-text);display:flex;flex-direction:column}
 #console .bar2{padding:6px 12px;background:#1a1d26;font-size:12px;display:flex;gap:8px;align-items:center}
 #console pre{flex:1;margin:0;padding:12px;font:12.5px/1.5 Consolas,monospace;overflow:auto;white-space:pre-wrap}
 .view{display:none}.view.on{display:block}
-h2{font-size:15px;margin:0 0 10px}
+h2{font-size:15px;margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+h3{margin:0 0 6px;font-size:14px}
+.scope{font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
 .card.alert{border-left:4px solid var(--bad)}
 .card.ask{border-left:4px solid var(--warn)}
-.card h3{margin:0 0 6px;font-size:14px}
 .card p{margin:4px 0;color:var(--muted);font-size:13px}
-.actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.btn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px}
-.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-.section{margin-bottom:22px}
-.palette{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border:1px dashed var(--line);border-radius:10px;min-height:52px}
+.actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}
+.section{margin-bottom:18px}
+.note{font-size:12px;color:var(--muted);margin-top:6px}
+
+/* 역할 배정 */
+.palette{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border:1px dashed var(--line);border-radius:10px;min-height:48px}
+.pgroup{font-size:11px;color:var(--muted);width:100%;margin-top:4px}
 .model{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);cursor:grab;font-size:13px;user-select:none}
 .model .dot{width:8px;height:8px;border-radius:50%}
-.model.lock::after{content:"🔒";font-size:11px}
-.slot{background:var(--panel);border:2px dashed var(--line);border-radius:10px;padding:10px;min-height:96px}
+.model.gone{text-decoration:line-through;opacity:.5;cursor:not-allowed}
+.slot{background:var(--panel);border:2px dashed var(--line);border-radius:10px;padding:10px;min-height:92px}
 .slot.over{border-color:var(--accent);background:var(--chip)}
-.slot header{all:unset;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:600}
-.rec{font-size:11px;color:var(--ok)}
+.slot .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:600;gap:6px}
+.rec{font-size:11px;color:var(--ok);font-weight:400}
+.mem{display:flex;gap:4px;height:22px;border-radius:6px;overflow:hidden;background:var(--chip);margin:6px 0}
+.mem div{display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;white-space:nowrap;overflow:hidden}
+
+/* 파라미터 */
 .row{display:flex;align-items:center;gap:10px;margin:8px 0}
 .row label{width:220px;font-size:13px}
 .row input[type=range]{flex:1}
-.row output{width:60px;text-align:right;font-variant-numeric:tabular-nums}
+.row output{width:64px;text-align:right;font-variant-numeric:tabular-nums}
+
+/* 자동 처리 */
 .tags{display:flex;flex-wrap:wrap;gap:6px}
 .tag{background:var(--chip);border-radius:6px;padding:2px 8px;font-size:12px;font-family:Consolas,monospace}
+.ro{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.lockedit{font-size:11px;color:var(--muted)}
+.feed ul{padding:0;margin:0}
+.feed li{list-style:none;padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start;font-size:13px}
+.feed time{color:var(--muted);font-size:12px;width:44px;flex:none}
+.feed .what{flex:1}
+.rule{font-size:11px;color:var(--accent);cursor:pointer}
+
+/* 작업 보드 */
 .kanban{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:10px}
 .col{background:var(--chip);border-radius:10px;padding:8px;min-height:120px}
 .col h4{margin:0 0 8px;font-size:12px;color:var(--muted)}
 .task{background:var(--panel);border-radius:8px;padding:8px;margin-bottom:6px;font-size:12.5px;border:1px solid var(--line)}
-.feed li{list-style:none;padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start;font-size:13px}
-.feed ul{padding:0;margin:0}
-.feed time{color:var(--muted);font-size:12px;width:44px;flex:none}
-.feed .what{flex:1}
-.note{font-size:12px;color:var(--muted);margin-top:4px}
-@media (max-width:760px){main{flex-direction:column}#console{width:auto;height:40vh}#split{display:none}nav{flex-direction:row;width:auto;height:52px;padding:4px}.kanban{grid-template-columns:1fr 1fr}.row label{width:140px}}
+.task.click{cursor:pointer}.task.click:hover{border-color:var(--accent)}
+.agent{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px}
+.agent .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.agent .pulse{animation:p 1.2s infinite}
+@keyframes p{50%{opacity:.25}}
+.agent .last{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.agent .t{color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* 에이전트 스트림 */
+#stream{position:absolute;inset:0;background:var(--bg);display:none;flex-direction:column;padding:16px}
+#stream.on{display:flex}
+#stream pre{flex:1;margin:8px 0 0;background:var(--term-bg);color:var(--term-text);border-radius:10px;padding:12px;font:12.5px/1.5 Consolas,monospace;overflow:auto;white-space:pre-wrap}
+@media (max-width:760px){main{flex-direction:column}#console{width:auto;height:38vh}#split{display:none}nav{flex-direction:row;width:auto;height:52px;padding:4px}.kanban{grid-template-columns:1fr 1fr}.row label{width:140px}}
 </style>
 </head>
 <body>
-<header>
+<div class="top">
   <h1>🎛️ mah-console</h1>
   <div class="usage">
-    <div class="vendor"><span class="dot" style="background:var(--claude)"></span><b>Claude</b>
-      <div class="gauge"><small><span>5h</span><span>17%</span></small><div class="bar"><i style="width:17%;background:var(--claude)"></i><b style="left:85%"></b></div><small><span></span><span>2h14m</span></small></div>
-      <div class="gauge"><small><span>7d</span><span>11%</span></small><div class="bar"><i style="width:11%;background:var(--claude)"></i><b style="left:85%"></b></div><small><span></span><span>4d 3h</span></small></div>
+    <div class="vendor" style="--c:var(--claude)">
+      <div class="vhead"><b>Claude</b><span class="state ok">● 여유</span></div>
+      <div class="gauge"><div class="gbar"><i style="width:17%;background:var(--claude)"></i><span>5h:17%</span></div><div class="greset">18:40 · 2h14m</div></div>
+      <div class="gauge"><div class="gbar"><i style="width:11%;background:var(--claude)"></i><span>7d:11%</span></div><div class="greset">12/02 · 4d 3h</div></div>
     </div>
-    <div class="vendor"><span class="dot" style="background:var(--codex)"></span><b>Codex</b>
-      <div class="gauge"><small><span>5h</span><span>71%</span></small><div class="bar"><i style="width:71%;background:var(--warn)"></i><b style="left:85%"></b></div><small><span></span><span>1h02m</span></small></div>
-      <div class="gauge"><small><span>7d</span><span>14%</span></small><div class="bar"><i style="width:14%;background:var(--codex)"></i><b style="left:85%"></b></div><small><span></span><span>6d 9h</span></small></div>
+    <div class="vendor" style="--c:var(--codex)">
+      <div class="vhead"><b>Codex</b><span class="state warn">● 주의</span></div>
+      <div class="gauge"><div class="gbar"><i style="width:71%;background:var(--warn)"></i><span>5h:71%</span></div><div class="greset">17:28 · 1h02m</div></div>
+      <div class="gauge"><div class="gbar"><i style="width:14%;background:var(--codex)"></i><span>7d:14%</span></div><div class="greset">12/04 · 6d 9h</div></div>
     </div>
-    <div class="vendor stale" title="사용량 수집 경로 없음"><span class="dot" style="background:var(--gemini)"></span><b>Gemini</b><span class="badge">미수집</span></div>
-    <div class="vendor"><span class="dot" style="background:var(--local)"></span><b>Local</b>
-      <div class="gauge"><small><span>RAM</span><span>64%</span></small><div class="bar"><i style="width:64%;background:var(--local)"></i></div><small><span></span><span>qwen3.6-27b</span></small></div>
+    <div class="vendor" style="--c:var(--gemini)">
+      <div class="vhead"><b>Gemini</b><span class="state stale">⚠ 미수집</span></div>
+      <div class="gauge"><div class="gbar"><span>5h:—</span></div><div class="greset">agy 수집 실험 필요</div></div>
+    </div>
+    <div class="vendor" style="--c:var(--local)">
+      <div class="vhead"><b>Local</b><span class="state ok">● 2개 구동</span></div>
+      <div class="gauge"><div class="gbar"><i style="width:58%;background:var(--local)"></i><span>RAM:58%</span></div><div class="greset">예산 13.2 / 22.0GiB</div></div>
     </div>
   </div>
-  <span class="badge" title="빨간 눈금 = 새 작업 지시 중지 한계(정책)">🔄 1분 전 갱신</span>
+  <span class="badge">🔄 1분 전 갱신</span>
   <button class="btn" id="theme">🌓</button>
-</header>
+</div>
+
+<div class="ptabs">
+  <div class="ptab on" data-p="gapachi"><span class="live"></span>gapachi <span class="q">진행 1 · 대기 1</span></div>
+  <div class="ptab" data-p="tresor"><span class="live"></span>TresorHeaven <span class="q">진행 1</span></div>
+  <div class="ptab" data-p="kocody"><span class="idle"></span>KOCODY <span class="q">대기 2</span></div>
+  <div class="ptab" style="color:var(--muted)">＋ 프로젝트</div>
+</div>
 
 <main>
   <nav>
-    <button class="on" data-v="inbox" title="검토 대기함">📥<span class="n">2</span></button>
-    <button data-v="roles" title="역할 배정">🧩</button>
-    <button data-v="policy" title="정책·파라미터">🎚️</button>
-    <button data-v="tasks" title="작업 보드">🗂️</button>
-    <button data-v="feed" title="자동 처리 내역">🧾</button>
+    <button class="on" data-v="inbox" title="검토 대기함 (전체 프로젝트)">📥<span class="n">2</span></button>
+    <button data-v="tasks" title="작업 보드 (현재 프로젝트)">🗂️</button>
+    <button data-v="roles" title="역할 배정 (전역)">🧩</button>
+    <button data-v="params" title="파라미터 (전역)">🎚️</button>
+    <button data-v="auto" title="자동 처리 (전역)">🧾</button>
   </nav>
 
   <section id="left">
     <!-- 검토 대기함 -->
     <div class="view on" id="inbox">
-      <h2>📥 검토 대기함 <span class="badge">사람만 할 수 있는 일 2건</span></h2>
+      <h2>📥 검토 대기함 <span class="scope">전체 프로젝트</span> <span class="badge">사람만 할 수 있는 일 2건</span></h2>
       <div class="grid">
         <div class="card alert">
           <h3>🚨 조치 필요 — API 키 교체</h3>
-          <p>작업 <b>gapachi-export</b> · codex-main이 <code>.env</code> 접근 시도(차단됨).</p>
-          <p>보수적 기준: 접근 흔적 → 노출로 간주. 자동 처리: 되돌림 ✔ 격리 ✔ 흔적 조사 ✔ 정화 ✔</p>
+          <p><span class="badge">gapachi</span> gapachi-export · codex-main이 <code>.env</code> 읽기 시도(차단됨)</p>
+          <p>보수적 기준: 접근 흔적 → 노출로 간주. 자동 처리 완료: 되돌림 · 격리 · 흔적 조사 · 정화</p>
           <p>남은 위험: <b>OPENAI_API_KEY</b> 외부 벤더 전송 가능성</p>
-          <div class="actions"><button class="btn primary">교체 완료 표시</button><button class="btn">사고 보고 보기</button></div>
+          <div class="actions"><button class="btn primary">교체 완료 표시</button><button class="btn">사고 보고</button></div>
         </div>
         <div class="card ask">
           <h3>🔐 사전 재승인 — 민감 경로 범위 확장</h3>
-          <p>작업 <b>tresor-ci</b> · 되돌린 뒤 재구현 실패. <code>.github/workflows/**</code> 없이는 작업 성립 불가.</p>
+          <p><span class="badge">TresorHeaven</span> tresor-ci · 되돌린 뒤 재구현 실패. <code>.github/workflows/ci.yml</code> 없이는 작업 성립 불가</p>
           <p>요청: codex-main · write_scope <code>src/**, .github/workflows/ci.yml</code></p>
-          <div class="actions"><button class="btn primary">이번만 승인</button><button class="btn">거절(작업 중단)</button><button class="btn">brief 보기</button></div>
+          <div class="actions"><button class="btn primary">이번만 승인</button><button class="btn">거절(작업 중단)</button><button class="btn">brief</button></div>
         </div>
       </div>
-      <p class="note">자동 처리된 위반·불일치·충돌은 여기 오지 않고 🧾 자동 처리 내역에만 남습니다.</p>
+      <p class="note">자동 처리된 위반·불일치·충돌·모델 중단은 여기 오지 않고 🧾 자동 처리 내역에만 남습니다.</p>
+    </div>
+
+    <!-- 작업 보드 -->
+    <div class="view" id="tasks">
+      <h2>🗂️ 작업 보드 <span class="scope">gapachi</span> <span class="badge">카드를 누르면 에이전트 실시간 동작</span></h2>
+      <div class="kanban">
+        <div class="col"><h4>⏳ 대기열</h4>
+          <div class="task">gapachi-i18n<br><span class="badge">Codex 5h 여유 대기 · 예상 17:28</span></div>
+        </div>
+        <div class="col"><h4>⚙️ 진행</h4>
+          <div class="task click" data-stream="codex">gapachi-export
+            <div class="agent"><span class="dot pulse" style="background:var(--codex)"></span><b>codex-main</b><span class="last">npm test 실행 중</span><span class="t">4:12</span></div>
+            <div class="agent"><span class="dot" style="background:var(--muted)"></span><b>codex-critic</b><span class="last">구현 완료 대기</span><span class="t">—</span></div>
+          </div>
+        </div>
+        <div class="col"><h4>🔍 검증</h4>
+          <div class="task click" data-stream="claude">gapachi-ux-copy
+            <div class="agent"><span class="dot pulse" style="background:var(--claude)"></span><b>claude-main</b><span class="last">문구 3안 비교 작성</span><span class="t">1:40</span></div>
+            <div class="agent"><span class="dot pulse" style="background:var(--gemini)"></span><b>gemini</b><span class="last">스크린샷 검토</span><span class="t">0:52</span></div>
+          </div>
+        </div>
+        <div class="col"><h4>✅ 완료</h4><div class="task">gapachi-ui-ux-review<br><span class="badge">land 5f2a1c0</span></div></div>
+      </div>
+      <p class="note">상태는 읽기 전용 — 변경은 오케스트레이터가 log 기준으로 처리.</p>
+
+      <div id="stream">
+        <div class="actions" style="margin:0"><button class="btn" id="close">← 보드</button><b id="stitle">gapachi-export · codex-main</b><span class="badge" id="ssrc">exec --json 이벤트</span></div>
+        <pre id="sbody"></pre>
+      </div>
     </div>
 
     <!-- 역할 배정 -->
     <div class="view" id="roles">
-      <h2>🧩 역할 배정 <span class="badge">모델 카드를 슬롯으로 끌어 놓기</span></h2>
+      <h2>🧩 역할 배정 <span class="scope">전역</span> <span class="badge">카드를 슬롯에 놓으면 그 모델 사용을 승인한 것으로 기록</span></h2>
       <div class="section">
-        <div class="row" style="margin:0 0 8px"><b>오케스트레이터</b>
+        <div class="actions" style="margin:0 0 8px"><b>오케스트레이터</b>
           <select class="btn"><option>Claude Opus 5.5</option><option>Claude Sonnet 5.5</option></select>
-          <span class="note">변경은 콘솔 재시작 시 적용</span></div>
+          <span class="note" style="margin:0">새 콘솔 탭부터 적용</span></div>
         <div class="palette" id="palette">
-          <div class="model" draggable="true"><span class="dot" style="background:var(--claude)"></span>claude opus</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--claude)"></span>claude sonnet</div>
+          <div class="pgroup">Claude · 별칭 자동 추적</div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--claude)"></span>opus</div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--claude)"></span>sonnet</div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--claude)"></span>haiku</div>
+          <div class="pgroup">Codex · models_cache.json 13:28 갱신 · 새 모델 1</div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>gpt-6.2-astra <span class="badge">고사용량</span></div>
           <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>gpt-6.1-terra</div>
           <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>gpt-6-luna</div>
-          <div class="model lock" draggable="true" title="사용자 지시 필요(G6)"><span class="dot" style="background:var(--codex)"></span>gpt-6.2-astra</div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--local)"></span>qwen3.6-27b <span class="badge">local</span></div>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--local)"></span>gemma-4-26b <span class="badge">local</span></div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>gpt-6-sol <span class="badge" style="color:var(--ok)">NEW</span></div>
+          <div class="pgroup">Gemini · agy models 13:30 갱신</div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--gemini)"></span>gemini-4-hydrogen-high</div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--gemini)"></span>gemini-3.8-flash-medium</div>
+          <div class="model gone" title="목록에서 사라짐 → 대체 적용됨"><span class="dot" style="background:var(--gemini)"></span>gemini-3.1-pro-high <span class="badge">중단</span></div>
+          <div class="pgroup">Local · D:\AI\models 검사</div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--local)"></span>qwen3.5-9b <span class="badge">6.2GiB</span></div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--local)"></span>glm-4.6v-flash <span class="badge">7.0GiB</span></div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--local)"></span>qwen3.6-27b <span class="badge">단독 · 18GiB</span></div>
         </div>
       </div>
       <div class="grid">
-        <div class="slot"><header>🧠 strategist <span class="rec">✔ 추천 유지</span></header>
+        <div class="slot"><div class="sh">🧠 strategist <span class="rec">✔ 추천 유지</span></div>
           <div class="model" draggable="true"><span class="dot" style="background:var(--claude)"></span>claude-main · opus</div></div>
-        <div class="slot"><header>🛠️ engineer <span class="rec" style="color:var(--warn)">⚠ Codex 여유 7% → Claude 우선</span></header>
+        <div class="slot"><div class="sh">🛠️ engineer <span class="rec" style="color:var(--warn)">⚠ Codex 5h 71% → Claude 우선</span></div>
           <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>codex-main · gpt-6.2-sol</div></div>
-        <div class="slot"><header>🔍 reviewer</header>
+        <div class="slot"><div class="sh">🔍 reviewer</div>
           <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>codex-critic · gpt-6.2-sol</div></div>
-        <div class="slot"><header>🖱️ computer-use</header>
+        <div class="slot"><div class="sh">🖱️ computer-use</div>
           <div class="model" draggable="true"><span class="dot" style="background:var(--codex)"></span>codex-main · gpt-6.1-terra</div></div>
-        <div class="slot"><header>🖼️ multimodal</header>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--gemini)"></span>gemini · 3.1-pro</div></div>
-        <div class="slot"><header>♻️ 소진 시 대체</header>
-          <div class="model" draggable="true"><span class="dot" style="background:var(--local)"></span>qwen3.6-27b <span class="badge">local</span></div></div>
+        <div class="slot"><div class="sh">🖼️ multimodal <span class="rec" style="color:var(--muted)">↻ 3.1-pro 중단 → 자동 대체</span></div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--gemini)"></span>gemini · 4-hydrogen-high</div></div>
+        <div class="slot"><div class="sh">♻️ 소진 시 대체</div>
+          <div class="model" draggable="true"><span class="dot" style="background:var(--local)"></span>qwen3.5-9b</div>
+          <div class="model" draggable="true" style="margin-top:6px"><span class="dot" style="background:var(--local)"></span>glm-4.6v-flash</div></div>
       </div>
-      <div class="actions"><button class="btn primary">배정 저장</button><button class="btn">변경 diff 보기</button></div>
+      <div class="card section" style="margin-top:12px">
+        <h3>🖥️ 로컬 LLM 메모리 예산</h3>
+        <div class="mem">
+          <div style="width:28%;background:var(--local)">qwen3.5-9b 6.2</div>
+          <div style="width:32%;background:#a78bfa">glm-4.6v 7.0</div>
+          <div style="flex:1;color:var(--muted)">여유 8.8GiB</div>
+        </div>
+        <p class="note">예산 = 구동 시점 여유 RAM. 넘치는 모델은 시작하지 않음. 동시 추론 시 각각 느려짐(공유 메모리 대역폭) — 속도는 실측 필요.</p>
+        <div class="actions"><button class="btn">qwen3.5-9b :8081 ■ 중지</button><button class="btn">glm-4.6v :8082 ■ 중지</button><button class="btn" disabled>qwen3.6-27b ▶ (예산 부족)</button></div>
+      </div>
+      <div class="actions"><button class="btn primary">배정 저장</button><button class="btn">변경 diff</button></div>
     </div>
 
-    <!-- 정책 -->
-    <div class="view" id="policy">
-      <h2>🎚️ 정책 · 파라미터 <span class="badge">_shared/policy.json</span></h2>
+    <!-- 파라미터 -->
+    <div class="view" id="params">
+      <h2>🎚️ 파라미터 <span class="scope">전역</span> <span class="badge">_shared/policy.json</span></h2>
       <div class="actions" style="margin-bottom:10px"><button class="btn">💰 절약</button><button class="btn primary">⚖️ 균형</button><button class="btn">💎 품질</button></div>
       <div class="card section">
         <h3>⏱️ 실행</h3>
@@ -174,6 +278,7 @@ h2{font-size:15px;margin:0 0 10px}
         <div class="row"><label>codex-critic 타임아웃</label><input type="range" min="60" max="1800" step="60" value="900"><output>900s</output></div>
         <div class="row"><label>gemini 타임아웃</label><input type="range" min="60" max="1800" step="60" value="300"><output>300s</output></div>
         <div class="row"><label>교차 리뷰 최대 횟수</label><input type="range" min="0" max="5" value="2"><output>2회</output></div>
+        <div class="row"><label>동시 실행 프로젝트 최대</label><input type="range" min="1" max="5" value="2"><output>2개</output></div>
       </div>
       <div class="card section">
         <h3>📊 사용량</h3>
@@ -181,80 +286,100 @@ h2{font-size:15px;margin:0 0 10px}
         <div class="row"><label>벤더 선호 전환 차이</label><input type="range" min="5" max="50" value="15"><output>15%p</output></div>
         <div class="row"><label>사용량 정보 유효 시간</label><input type="range" min="1" max="60" value="10"><output>10분</output></div>
       </div>
+    </div>
+
+    <!-- 자동 처리 -->
+    <div class="view" id="auto">
+      <h2>🧾 자동 처리 <span class="scope">전역</span></h2>
       <div class="card section">
-        <h3>🛡️ 고위험 경로 (항상 되돌림 + 사고 대응, 읽기 차단)</h3>
-        <div class="tags"><span class="tag">.env*</span><span class="tag">**/*.pem</span><span class="tag">**/credentials*</span><span class="tag">.github/workflows/**</span><span class="tag">.git/hooks/**</span><span class="tag">+ 추가</span></div>
-        <h3 style="margin-top:12px">🧯 완충 구역 (범위 밖이어도 필요·테스트 통과 시 유지)</h3>
-        <div class="tags"><span class="tag">package-lock.json</span><span class="tag">**/__snapshots__/**</span><span class="tag">docs/**</span><span class="tag">+ 추가</span></div>
-        <h3 style="margin-top:12px">⛔ 항상 차단 행동</h3>
+        <div class="ro"><h3 style="margin:0">⚙️ 처리 규칙</h3><span><span class="lockedit">🔒 읽기 전용</span> <button class="btn">편집</button></span></div>
+        <p class="note" style="margin:0 0 4px">🛡️ 고위험 경로 — 항상 되돌림 + 사고 대응 · 워커 읽기 차단</p>
+        <div class="tags"><span class="tag">.env*</span><span class="tag">**/*.pem</span><span class="tag">**/credentials*</span><span class="tag">.github/workflows/**</span><span class="tag">.git/hooks/**</span></div>
+        <p class="note" style="margin:10px 0 4px">🧯 완충 구역 — 범위 밖이어도 필요·테스트 통과 시 유지</p>
+        <div class="tags"><span class="tag">package-lock.json</span><span class="tag">**/__snapshots__/**</span><span class="tag">docs/**</span></div>
+      </div>
+      <div class="card section">
+        <div class="ro"><h3 style="margin:0">🔑 권한</h3><span><span class="lockedit">🔒 읽기 전용</span> <button class="btn">편집</button></span></div>
+        <p class="note" style="margin:0 0 4px">⛔ 항상 차단 행동</p>
         <div class="tags"><span class="tag">git push</span><span class="tag">배포 명령</span><span class="tag">메시지 발송</span><span class="tag">대량 삭제</span></div>
+        <p class="note" style="margin:10px 0 4px">✅ 상시 승인</p>
+        <p style="margin:2px 0;font-size:13px">gapachi · codex-main · <code>web/**, tests/**</code> · <code>npm test</code></p>
+        <p style="margin:2px 0;font-size:13px">읽기 전용 워커 · 작업당 3회까지</p>
       </div>
-      <div class="card section">
-        <h3>✅ 상시 승인</h3>
-        <p>gapachi · codex-main · <code>web/**, tests/**</code> · <code>npm test</code></p>
-        <p>읽기 전용 워커 · 작업당 3회까지 자동</p>
+      <div class="card feed">
+        <div class="ro"><h3 style="margin:0">📜 처리 내역</h3><span class="badge">볼 필요 없음 · 되돌리기 가능</span></div>
+        <ul>
+          <li><time>14:32</time><span>🧹</span><span class="what"><span class="badge">gapachi</span> scope 위반 되돌림 — <code>.test-deps/.lock</code> <span class="rule">규칙: 저위험·불필요</span></span><button class="btn">상세</button></li>
+          <li><time>14:30</time><span>🧯</span><span class="what"><span class="badge">gapachi</span> 범위 밖 변경 유지 — <code>package-lock.json</code> <span class="rule">규칙: 완충 구역</span></span><button class="btn">되돌리기</button></li>
+          <li><time>13:58</time><span>🔧</span><span class="what"><span class="badge">KOCODY</span> 정합성 정정 — status pending→done <span class="rule">규칙: log 정본</span></span><button class="btn">상세</button></li>
+          <li><time>13:41</time><span>🔀</span><span class="what"><span class="badge">TresorHeaven</span> 반영 충돌 해결 — rebase·워커 해결·검증 통과, land a1b2c3d</span><button class="btn">되돌리기</button></li>
+          <li><time>13:30</time><span>↻</span><span class="what">모델 중단 감지 — gemini-3.1-pro-high → gemini-4-hydrogen-high <span class="rule">규칙: 슬롯 기본 대체</span></span><button class="btn">되돌리기</button></li>
+          <li><time>12:10</time><span>♻️</span><span class="what"><span class="badge">gapachi</span> Codex 5h 85% 도달 → engineer 작업 qwen3.5-9b로 재배정</span><button class="btn">상세</button></li>
+        </ul>
       </div>
-    </div>
-
-    <!-- 작업 보드 -->
-    <div class="view" id="tasks">
-      <h2>🗂️ 작업 보드</h2>
-      <div class="kanban">
-        <div class="col"><h4>⏳ 대기</h4><div class="task">lessons-w10</div></div>
-        <div class="col"><h4>⚙️ 진행</h4><div class="task">gapachi-export<br><span class="badge">codex-main 실행 4분</span></div></div>
-        <div class="col"><h4>🔒 격리·자원대기</h4><div class="task">tresor-ci<br><span class="badge">재승인 대기</span></div></div>
-        <div class="col"><h4>✅ 완료</h4><div class="task">llm-boost-p0-p1</div><div class="task">lessons-w9</div></div>
-      </div>
-      <p class="note">상태는 읽기 전용 — 변경은 오케스트레이터가 log 기준으로 처리.</p>
-    </div>
-
-    <!-- 자동 처리 내역 -->
-    <div class="view" id="feed">
-      <h2>🧾 자동 처리 내역 <span class="badge">볼 필요는 없음 · 되돌리기 가능</span></h2>
-      <div class="card feed"><ul>
-        <li><time>14:32</time><span>🧹</span><span class="what">scope 위반 자동 되돌림 — <code>.test-deps/.lock</code> (저위험·불필요)</span><button class="btn">상세</button></li>
-        <li><time>14:30</time><span>🧯</span><span class="what">완충 구역 변경 유지 — <code>package-lock.json</code> (필요·테스트 통과)</span><button class="btn">되돌리기</button></li>
-        <li><time>13:58</time><span>🔧</span><span class="what">정합성 자동 정정 — lessons-w9 status pending→done (log [COMPLETE] 기준)</span><button class="btn">상세</button></li>
-        <li><time>13:41</time><span>🔀</span><span class="what">반영 충돌(16) 자동 해결 — rebase 후 워커 해결·검증 통과, land a1b2c3d</span><button class="btn">되돌리기</button></li>
-        <li><time>12:10</time><span>♻️</span><span class="what">Codex 5h 85% 도달 → engineer 작업 qwen3.6-27b로 재배정</span><button class="btn">상세</button></li>
-      </ul></div>
     </div>
   </section>
 
   <div id="split" title="끌어서 폭 조절"></div>
 
   <section id="console">
-    <div class="bar2">🖥️ 오케스트레이터 콘솔 <span class="badge">claude · D:\AI\multiagent-harness</span><span style="flex:1"></span><button class="btn">재시작</button></div>
-<pre>
- ✻ Claude Code · Opus 5.5
-
-&gt; gapachi 내보내기 기능 만들어줘
-
-● routing: engineer → 사용량 신호 preferred=claude (codex 여유 7%)
-● 상시 승인 적용: gapachi · web/**, tests/** · npm test
-● tasks/gapachi-export 생성, codex-main 호출 (worktree mah/gapachi-export-codex-main)
-● scope_check: 범위 밖 2건 → 판정
-   - .test-deps/.lock     저위험·불필요 → 되돌림
-   - package-lock.json    완충 구역·필요 → 유지
-● 검증 통과 → land 7f3e91a
-
-&gt; <span style="background:#d1d5db">&nbsp;</span>
-</pre>
+    <div class="bar2">🖥️ 오케스트레이터 <span class="badge" id="ctitle">gapachi</span><span style="flex:1"></span><button class="btn">재시작</button></div>
+    <pre id="cbody"></pre>
   </section>
 </main>
 
 <script>
-// 탭 전환
+const consoles={
+gapachi:` ✻ Claude Code · Opus 5.5 · D:\\AI\\multiagent-harness
+
+> gapachi 내보내기 기능 만들어줘
+
+● routing: Codex 5h 71% → engineer는 codex 유지(85% 미만)
+● 상시 승인 적용: gapachi · web/**, tests/** · npm test
+● tasks/gapachi-export 생성 → codex-main 호출 (worktree mah/gapachi-export-codex-main)
+● 대기열 추가: gapachi-i18n (Codex 5h 리셋 후 시작)
+
+> `,
+tresor:` ✻ Claude Code · Opus 5.5
+
+> CI 파이프라인 정리해줘
+
+● codex-main: .github/workflows/ci.yml 수정 → 고위험 경로, 되돌림
+● 재구현 1회 실패 → 검토 대기함에 사전 재승인 요청
+
+> `,
+kocody:` ✻ Claude Code · 대기 중
+
+● 대기열 2건 — 동시 실행 프로젝트 한도(2) 도달, 슬롯이 비면 시작
+
+> `};
+const streams={
+codex:{title:'gapachi-export · codex-main',src:'exec --json 이벤트',lines:['14:28:03 turn.started  gpt-6.2-sol · medium','14:28:05 read   web/src/export.ts','14:28:31 edit   web/src/export.ts (+84 −3)','14:29:10 edit   tests/export.test.ts (+41)','14:29:12 exec   npm test','14:30:40 exec   ✔ 38 passed','14:30:41 agent  내보내기 CSV 형식 검증 추가 중…']},
+claude:{title:'gapachi-ux-copy · claude-main',src:'subagents/agent-*.jsonl',lines:['14:31:00 Read   docs/용어집.md','14:31:12 Read   web/src/labels.ko.json','14:31:40 thinking…','14:32:02 text   1안: 현장어 우선 / 2안: 표준어 우선 / 3안: 병기','14:32:20 thinking…']}};
+let cur='gapachi';
+const cbody=document.getElementById('cbody'),ctitle=document.getElementById('ctitle');
+function showP(p){cur=p;cbody.textContent=consoles[p];cbody.insertAdjacentHTML('beforeend','<span style="background:#d1d5db">&nbsp;</span>');
+  ctitle.textContent=document.querySelector(`.ptab[data-p="${p}"]`).childNodes[1].textContent.trim();
+  document.querySelector('#tasks .scope').textContent=ctitle.textContent;}
+document.querySelectorAll('.ptab[data-p]').forEach(t=>t.onclick=()=>{document.querySelectorAll('.ptab').forEach(e=>e.classList.remove('on'));t.classList.add('on');showP(t.dataset.p)});
+showP('gapachi');
+// 왼쪽 메뉴
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button,.view').forEach(e=>e.classList.remove('on'));
   b.classList.add('on');document.getElementById(b.dataset.v).classList.add('on');
 });
-// 슬라이더 값 표시
+// 에이전트 스트림(실시간 흉내)
+const stream=document.getElementById('stream'),sbody=document.getElementById('sbody');let timer;
+document.querySelectorAll('.task[data-stream]').forEach(c=>c.onclick=()=>{
+  const s=streams[c.dataset.stream];document.getElementById('stitle').textContent=s.title;document.getElementById('ssrc').textContent=s.src;
+  sbody.textContent='';let i=0;clearInterval(timer);
+  timer=setInterval(()=>{if(i<s.lines.length){sbody.textContent+=s.lines[i++]+'\n'}else clearInterval(timer)},450);
+  stream.classList.add('on');});
+document.getElementById('close').onclick=()=>{clearInterval(timer);stream.classList.remove('on')};
+// 슬라이더
 document.querySelectorAll('.row input[type=range]').forEach(r=>{
-  const o=r.nextElementSibling,u=o.textContent.replace(/[\d.]/g,'');
-  r.oninput=()=>o.textContent=r.value+u;
-});
-// 모델 카드 드래그앤드롭
+  const o=r.nextElementSibling,u=o.textContent.replace(/[\d.]/g,'');r.oninput=()=>o.textContent=r.value+u;});
+// 드래그앤드롭
 let dragged=null;
 document.addEventListener('dragstart',e=>{if(e.target.classList?.contains('model'))dragged=e.target});
 document.querySelectorAll('.slot,#palette').forEach(z=>{
@@ -265,7 +390,6 @@ document.querySelectorAll('.slot,#palette').forEach(z=>{
 // 분할선
 const split=document.getElementById('split'),con=document.getElementById('console');
 split.onmousedown=()=>{document.onmousemove=e=>con.style.width=(innerWidth-e.clientX)+'px';document.onmouseup=()=>document.onmousemove=null};
-// 테마
 document.getElementById('theme').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'};
 </script>
 </body>
