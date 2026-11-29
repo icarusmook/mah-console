@@ -1,4 +1,6 @@
 # 예약 시작(autostart.py): 스케줄러가 낸 작업을 빈 탭에 띄우는 판정(P1-D7) 회귀 테스트.
+import os
+
 from mah_console.autostart import AutoStart, PROMPT
 
 from tests.test_tabs import make
@@ -44,7 +46,26 @@ def test_no_duplicate_within_ten_minutes(tmp_path):
     clock.t += 300
     assert auto.tick() is None
     clock.t += 301
+    mark = tmp_path / "tasks" / "job" / ".autostart"         # 콘솔 사이 예약 표식도 같은 시간만큼 오래된 것으로
+    os.utime(mark, (mark.stat().st_mtime - 601,) * 2)
     assert auto.tick() == "job"
+
+
+def test_two_consoles_do_not_start_same_task(tmp_path):
+    # 레드팀 r1 #11: 같은 하네스를 보는 독립 콘솔 둘 — 하나만 띄운다
+    tabs, made, auto, clock = setup(tmp_path, ["job"])
+    tabs2, made2 = make(tmp_path / "second", limit=2, initial=("a",))
+    auto2 = AutoStart(tabs2, lambda: "job", tmp_path / "tasks", clock)
+    assert auto.tick() == "job"
+    assert auto2.tick() is None
+    assert not tabs2.find("b") or not tabs2.get(tabs2.find("b")).alive
+
+
+def test_failed_start_releases_reservation(tmp_path):
+    tabs, made, auto, _ = setup(tmp_path, ["job"])
+    tabs.start = lambda tid, prompt=None: False
+    assert auto.tick() is None
+    assert not (tmp_path / "tasks" / "job" / ".autostart").exists()
 
 
 def test_toggle_off_bad_name_empty_and_limit(tmp_path):

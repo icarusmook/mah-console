@@ -46,8 +46,39 @@ class AutoStart:
         tid = self.tabs.find(project)
         if tid and self.tabs.get(tid).alive:
             return None  # 사람이 쓰고 있을 수 있는 콘솔에는 입력하지 않는다
+        if not reserve(self.tasks / name):
+            return None  # 다른 콘솔이 방금 띄웠다
         tid = tid or self.tabs.add(project)
         if not self.tabs.start(tid, prompt=PROMPT.format(task=name)):
+            release(self.tasks / name)
             return None
         self.started[name] = self.clock()
         return name
+
+
+def reserve(task_dir, now=time.time):
+    """같은 하네스를 보는 콘솔 사이의 예약 시작 중복 방지(레드팀 r1 #11). tasks/<작업>/.autostart를 배타적으로 만든다.
+    REPEAT_S보다 오래된 표식은 세션이 claim을 못 하고 끝난 잔재로 보고 한 번 치운다."""
+    mark = task_dir / ".autostart"
+    for _ in range(2):
+        try:
+            with open(mark, "x", encoding="utf-8") as f:
+                f.write(str(int(now())))
+            return True
+        except FileExistsError:
+            try:
+                if now() - mark.stat().st_mtime < REPEAT_S:
+                    return False
+                mark.unlink()
+            except OSError:
+                return False
+        except OSError:
+            return False
+    return False
+
+
+def release(task_dir):
+    try:
+        (task_dir / ".autostart").unlink()
+    except OSError:
+        pass
