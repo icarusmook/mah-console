@@ -1,12 +1,13 @@
-# Starlette 앱: 모든 요청에 Host·쿠키 토큰을, WebSocket에 Origin을 확인하고 라우트를 붙인다.
+# Starlette 앱: 모든 요청에 Host를, API·WS에 헤더 토큰과 Origin을 확인하고 라우트를 붙인다.
 import asyncio
 import hmac
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import parse_qs
 
 from starlette.applications import Starlette
-from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
@@ -15,46 +16,44 @@ from mah_console import params
 from mah_console.board import board, etag, task_text
 from mah_console.usage import load_gate, summarize
 
-COOKIE = "mah_console"
+HEADER = "x-mah-token"
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 
 class Guard:
-    """ASGI 미들웨어: Host·토큰(·WS Origin)이 맞지 않으면 라우트에 닿기 전에 거부한다."""
+    """ASGI 미들웨어: Host·토큰(·Origin)이 맞지 않으면 라우트에 닿기 전에 거부한다.
+    토큰은 쿠키가 아니라 헤더(x-mah-token)로 받는다. 쿠키는 포트를 가리지 않고 같은 호스트의 다른 서비스에도
+    실려 가기 때문이다(레드팀 r1 #2). 브라우저는 WS에 헤더를 못 붙이므로 WS만 쿼리 t도 받는다.
+    화면(/)과 정적 파일은 비밀이 없어 토큰 없이 준다. 상태를 바꾸는 요청은 Origin도 같아야 한다(#4)."""
 
     def __init__(self, app, token, port):
-        self.app, self.token = app, token
+        self.app, self.token = app, token.encode()
         self.host = f"127.0.0.1:{port}"
         self.origin = f"http://{self.host}"
+
+    def _ok(self, given):
+        return bool(given) and hmac.compare_digest(given.encode("utf-8", "surrogateescape"), self.token)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] not in ("http", "websocket"):
             return await self.app(scope, receive, send)
         h = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
-        cookie = _cookie(h.get("cookie", ""), COOKIE)
-        ok_token = hmac.compare_digest(cookie, self.token)
         if scope["type"] == "websocket":
-            if h.get("host") != self.host or h.get("origin") != self.origin or not ok_token:
+            q = parse_qs(scope["query_string"].decode("latin-1"))
+            given = h.get(HEADER) or (q.get("t") or [""])[0]
+            if h.get("host") != self.host or h.get("origin") != self.origin or not self._ok(given):
                 return await send({"type": "websocket.close", "code": 4403})
             return await self.app(scope, receive, send)
         if h.get("host") != self.host:
             return await PlainTextResponse("forbidden host", 403)(scope, receive, send)
-        if ok_token:
+        path, method = scope["path"], scope["method"]
+        if method in ("GET", "HEAD") and (path == "/" or path.startswith("/static/")):
             return await self.app(scope, receive, send)
-        q = dict(p.split("=", 1) for p in scope["query_string"].decode().split("&") if "=" in p)
-        if scope["path"] == "/" and hmac.compare_digest(q.get("t", ""), self.token):
-            r = RedirectResponse("/", 303)
-            r.set_cookie(COOKIE, self.token, httponly=True, samesite="strict", path="/")
-            return await r(scope, receive, send)
-        return await PlainTextResponse("unauthorized", 401)(scope, receive, send)
-
-
-def _cookie(header, name):
-    for part in header.split(";"):
-        k, _, v = part.strip().partition("=")
-        if k == name:
-            return v
-    return ""
+        if not self._ok(h.get(HEADER, "")):
+            return await PlainTextResponse("unauthorized", 401)(scope, receive, send)
+        if method not in ("GET", "HEAD") and h.get("origin") != self.origin:
+            return await PlainTextResponse("forbidden origin", 403)(scope, receive, send)
+        return await self.app(scope, receive, send)
 
 
 def console_endpoint(get, start=None, status=None):

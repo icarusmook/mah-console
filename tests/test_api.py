@@ -5,7 +5,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from mah_console.console import Console
-from mah_console.server import COOKIE, build_app
+from mah_console.server import HEADER, build_app
 from mah_console.tabs import Tabs
 from tests.test_ws_console import read_until
 
@@ -23,7 +23,8 @@ def env(tmp_path):
     limit = {"n": 1}
     tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: Console(["cmd"], cwd="."), lambda: limit["n"], lambda: ["a", "b"])
     c = TestClient(build_app(h, TOKEN, 8000, tabs, Console(["cmd"], cwd=".")), base_url=ORIGIN)
-    c.cookies.set(COOKIE, TOKEN)
+    c.headers[HEADER] = TOKEN
+    c.headers["origin"] = ORIGIN  # 브라우저 화면이 보내는 것과 같게(쓰기 요청은 Origin 필요)
     yield c, tabs, limit
     tabs.stop_all()
 
@@ -104,7 +105,7 @@ def test_params_api(tmp_path):
     tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: Console(["cmd"], cwd="."), lambda: 1, lambda: [])
     c = TestClient(build_app(h, TOKEN, 8000, tabs, Console(["cmd"], cwd="."), check=lambda _: errs["v"]), base_url=ORIGIN)
     assert TestClient(c.app, base_url=ORIGIN).get("/api/params").status_code == 401
-    c.cookies.set(COOKIE, TOKEN)
+    c.headers[HEADER] = TOKEN
     st = c.get("/api/params").json()
     assert st["hash"] == "" and "절약" in st["presets"]
     ok = c.post("/api/params", json={"values": {"policy.sessions.max_concurrent": 3}, "base_hash": ""}, headers=HDR)

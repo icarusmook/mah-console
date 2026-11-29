@@ -2,6 +2,15 @@
 const COLORS = {Claude: "var(--claude)", Codex: "var(--codex)", Gemini: "var(--gemini)"};
 const $ = (id) => document.getElementById(id);
 
+// 접속 토큰: 시작 URL의 ?t=를 이 출처(포트별)의 저장소에 두고 주소창에서 지운다. 쿠키는 쓰지 않는다(포트를 가리지 않아서)
+const TOKEN = (() => {
+  let t = new URLSearchParams(location.search).get("t");
+  try { if (t) localStorage.setItem("mah.token", t); else t = localStorage.getItem("mah.token"); } catch (e) {}
+  if (location.search) history.replaceState(null, "", "/");
+  return t || "";
+})();
+const api = (url, opts = {}) => fetch(url, {...opts, headers: {...(opts.headers || {}), "x-mah-token": TOKEN}});
+
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -13,7 +22,7 @@ function el(tag, cls, text) {
 async function loadUsage() {
   const stamp = $("updated");
   try {
-    const r = await fetch("/api/usage");
+    const r = await api("/api/usage");
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || r.status);
     $("usage").replaceChildren(...data.map(vendorEl));
@@ -70,7 +79,7 @@ function makeSession(key) {
   s.connect = () => {
     if (s.dead) return;
     const path = key === "pwsh" ? "pwsh" : "tab/" + key.slice(4);
-    const ws = new WebSocket("ws://" + location.host + "/ws/console/" + path);
+    const ws = new WebSocket("ws://" + location.host + "/ws/console/" + path + "?t=" + encodeURIComponent(TOKEN));
     s.ws = ws;
     ws.binaryType = "arraybuffer";
     ws.onopen = () => { s.exitCode = null; s.idle = null; setState(s, "연결됨"); term.reset(); s.resize(); };
@@ -138,7 +147,7 @@ new ResizeObserver(() => sessions[activeKey()] && sessions[activeKey()].resize()
 let tabsData = null, adding = false;
 async function loadTabs() {
   try {
-    const r = await fetch("/api/tabs");
+    const r = await api("/api/tabs");
     tabsData = await r.json();
   } catch (e) { return; }
   const ids = tabsData.tabs.map((t) => t.id);
@@ -175,7 +184,7 @@ function renderTabs() {
     inp.onkeydown = async (e) => {
       if (e.key === "Escape") { adding = false; return renderTabs(); }
       if (e.key !== "Enter" || !inp.value.trim()) return;
-      const r = await fetch("/api/tabs", {method: "POST", headers: {"content-type": "application/json"},
+      const r = await api("/api/tabs", {method: "POST", headers: {"content-type": "application/json"},
         body: JSON.stringify({project: inp.value.trim()})});
       adding = false;
       if (r.ok) { const id = (await r.json()).id; await loadTabs(); selectTab(id); } else renderTabs();
@@ -195,7 +204,7 @@ async function closeTab(t, x) {
     x.textContent = "닫기?";
     return setTimeout(() => { x.classList.remove("confirm"); x.textContent = "✕"; }, 3000);
   }
-  await fetch("/api/tabs/" + t.id, {method: "DELETE"});
+  await api("/api/tabs/" + t.id, {method: "DELETE"});
   loadTabs();
 }
 
@@ -211,7 +220,7 @@ function selectTab(id) {
 
 $("auto").onclick = async () => {
   if (!tabsData || tabsData.autostart === null) return;
-  await fetch("/api/autostart", {method: "POST", headers: {"content-type": "application/json"},
+  await api("/api/autostart", {method: "POST", headers: {"content-type": "application/json"},
     body: JSON.stringify({enabled: !tabsData.autostart})});
   loadTabs();
 };
@@ -226,7 +235,7 @@ async function loadBoard() {
   if (!t) return $("kanban").replaceChildren();
   let r;
   try {
-    r = await fetch("/api/board?project=" + encodeURIComponent(t.project), {headers: boardTag ? {"if-none-match": boardTag} : {}});
+    r = await api("/api/board?project=" + encodeURIComponent(t.project), {headers: boardTag ? {"if-none-match": boardTag} : {}});
   } catch (e) { return; }
   if (r.status === 304 || !r.ok) return;
   boardTag = r.headers.get("etag");
@@ -266,7 +275,7 @@ function cardEl(c) {
 }
 
 async function showDetail(name) {
-  const r = await fetch("/api/task/" + encodeURIComponent(name));
+  const r = await api("/api/task/" + encodeURIComponent(name));
   if (!r.ok) return;
   const t = await r.json();
   $("dname").textContent = name;
@@ -316,7 +325,7 @@ document.querySelectorAll("nav [data-view]").forEach((b) => b.onclick = () => {
 let p = null, form = {};
 function pmsg(text, cls) { const m = $("pmsg"); m.textContent = text; m.className = cls || ""; }
 async function loadParams() {
-  const r = await fetch("/api/params");
+  const r = await api("/api/params");
   const d = await r.json();
   if (!r.ok) return pmsg("⚠ " + (d.error || r.status), "bad");
   p = d;
@@ -356,7 +365,7 @@ $("psave").onclick = async () => {
   const values = Object.fromEntries(p.items.filter((i) => form[i.key] !== i.value).map((i) => [i.key, form[i.key]]));
   $("psave").disabled = true;
   pmsg("하네스 검증 중…");
-  const r = await fetch("/api/params", {method: "POST", headers: {"content-type": "application/json"},
+  const r = await api("/api/params", {method: "POST", headers: {"content-type": "application/json"},
     body: JSON.stringify({values, base_hash: p.hash})});
   const d = await r.json();
   if (!r.ok) { renderParams(); return pmsg("⚠ " + (d.error || r.status), "bad"); }

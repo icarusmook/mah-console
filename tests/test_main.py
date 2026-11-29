@@ -46,7 +46,7 @@ def test_binds_loopback_only():
                 break
             time.sleep(0.05)
         with pytest.raises(urllib.error.HTTPError) as e:  # 루프백은 연결되고 토큰이 없어 401
-            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3)
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/api/x", timeout=3)
         assert e.value.code == 401
         ip = lan_ip()
         if ip is None:

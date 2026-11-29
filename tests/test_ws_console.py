@@ -5,7 +5,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from mah_console.console import Console
-from mah_console.server import COOKIE, console_route, create_app
+from mah_console.server import HEADER, console_route, create_app
 
 TOKEN = "t" * 43
 HDR = {"host": "127.0.0.1:8000", "origin": "http://127.0.0.1:8000"}
@@ -16,7 +16,7 @@ def setup():
     con = Console(["cmd"], cwd=".")
     con.start()
     c = TestClient(create_app(token=TOKEN, port=8000, routes=[console_route(con)]), base_url=HDR["origin"])
-    c.cookies.set(COOKIE, TOKEN)
+    c.headers[HEADER] = TOKEN
     yield con, c
     con.stop()
 
@@ -72,7 +72,7 @@ def test_unstarted_console_starts_on_first_connect():
     con = Console(["cmd"], cwd=".")
     c = TestClient(create_app(token=TOKEN, port=8000, routes=[console_route(con, "/ws/console/pwsh")]),
                    base_url=HDR["origin"])
-    c.cookies.set(COOKIE, TOKEN)
+    c.headers[HEADER] = TOKEN
     try:
         assert con.pid is None
         with c.websocket_connect("/ws/console/pwsh", headers=HDR) as ws:
