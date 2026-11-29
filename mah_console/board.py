@@ -57,8 +57,10 @@ def claude_pids():
 def _owner(d, alive):
     try:
         pid = str(json.loads((d / ".owner").read_text(encoding="utf-8")).get("pid", ""))
-    except (OSError, ValueError, AttributeError):
+    except FileNotFoundError:
         return "none"
+    except (OSError, ValueError, AttributeError):
+        return "unknown"  # 깨진 소유 기록을 '소유 없음'으로 보이지 않는다(레드팀 r5)
     if alive is None:
         return "unknown"
     return "alive" if pid in alive else "dead"

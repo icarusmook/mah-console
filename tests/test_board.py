@@ -104,3 +104,11 @@ def test_liveness_failure_is_unknown_not_dead(tmp_path):
     out = board(tmp_path, "p", NOW, alive=None)
     cards = {c["name"]: c for col in out["columns"].values() for c in col}
     assert cards["r1"]["owner"] == "unknown"
+
+
+def test_broken_owner_record_is_unknown_not_none(tmp_path):
+    mk(tmp_path, "r2", "in_progress", "project: p\n")
+    (tmp_path / "r2" / ".owner").write_text("{broken", encoding="utf-8")
+    out = board(tmp_path, "p", NOW, alive=set())
+    cards = {c["name"]: c for col in out["columns"].values() for c in col}
+    assert cards["r2"]["owner"] == "unknown"
