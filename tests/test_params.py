@@ -149,4 +149,3 @@ def test_overlapping_saves_one_wins_other_conflicts(harness):
         params.save(harness, {"policy.sessions.max_concurrent": 4}, h0, lambda h: None)
     t.join(5)
     assert json.loads(ovfile(harness).read_text(encoding="utf-8"))["policy"]["sessions"]["max_concurrent"] == 3
-    assert not ovfile(harness).with_name("overrides.json.lock").exists()

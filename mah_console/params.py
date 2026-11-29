@@ -4,6 +4,11 @@ import json
 import os
 import subprocess
 import time
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -121,30 +126,34 @@ def save(harness, values, base_hash, check):
 
 
 @contextmanager
-def _lock(p, wait=150, stale=300):
-    """mkdir 잠금(overrides.json.lock). 검증기가 최대 120초라 그보다 길게 기다린다."""
-    # ponytail: 나이만으로 잔재를 치운다(쥔 프로세스가 300초 넘게 멈추면 겹칠 수 있음). 필요하면 PID 생존 확인으로
-    lock = p.with_name(p.name + ".lock")
+def _lock(p, wait=150):
+    """OS 파일 잠금(<파일>.oslock). 쥔 프로세스가 끝나면 OS가 풀어 잔재를 치울 일이 없다(레드팀 r3 #5).
+    검증기가 최대 120초라 그보다 길게 기다린다."""
+    lock = p.with_name(p.name + ".oslock")
     p.parent.mkdir(parents=True, exist_ok=True)
-    deadline = time.monotonic() + wait
-    while True:
-        try:
-            lock.mkdir()
-            break
-        except FileExistsError:
-            try:
-                if time.time() - lock.stat().st_mtime > stale:
-                    lock.rmdir()
-                    continue
-            except OSError:
-                pass
-            if time.monotonic() > deadline:
-                raise Conflict("다른 저장이 진행 중 — 잠시 뒤 다시 저장") from None
-            time.sleep(0.1)
+    f = open(lock, "a+b")
     try:
-        yield
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                if os.name == "nt":
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() > deadline:
+                    raise Conflict("다른 저장이 진행 중 — 잠시 뒤 다시 저장") from None
+                time.sleep(0.1)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
     finally:
-        lock.rmdir()
+        f.close()
 
 
 def _save(harness, values, base_hash, check):
