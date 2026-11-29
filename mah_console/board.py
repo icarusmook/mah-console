@@ -45,12 +45,12 @@ def column_of(status):
 
 
 def claude_pids():
-    """살아 있는 claude.exe PID 집합(tasklist 한 번)."""
+    """살아 있는 claude.exe PID 집합(tasklist 한 번). 확인에 실패하면 None — 모두 죽음으로 보지 않는다."""
     try:
         out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq claude.exe", "/FO", "CSV", "/NH"],
-                             capture_output=True, text=True, timeout=10).stdout
+                             capture_output=True, text=True, timeout=10, check=True).stdout
     except (OSError, subprocess.SubprocessError):
-        return set()
+        return None
     return {row.split('","')[1] for row in out.splitlines() if row.startswith('"claude.exe"')}
 
 
@@ -59,6 +59,8 @@ def _owner(d, alive):
         pid = str(json.loads((d / ".owner").read_text(encoding="utf-8")).get("pid", ""))
     except (OSError, ValueError, AttributeError):
         return "none"
+    if alive is None:
+        return "unknown"
     return "alive" if pid in alive else "dead"
 
 
@@ -85,9 +87,9 @@ def _card(d, text, status, now, alive):
             "_ended": _stamp(lines[-1]) if lines else None}
 
 
-def board(tasks, project, now, alive=None):
+def board(tasks, project, now, alive=...):
     """project의 4열과 전체 프로젝트별 개수. now는 현지 시각(naive) — log.md 시각과 같은 기준."""
-    alive = claude_pids() if alive is None else alive
+    alive = claude_pids() if alive is ... else alive
     cols = {"queue": [], "progress": [], "review": [], "done": []}
     counts, warnings = {}, []
     for md in sorted(Path(tasks).glob("*/task.md")):

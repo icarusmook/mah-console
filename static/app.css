@@ -67,7 +67,7 @@ body.noconsole #console,body.noconsole #split{display:none}
 .task:hover{border-color:var(--accent)}
 .task .meta{display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
 .task .last{font-size:11px;color:var(--muted);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.own{width:8px;height:8px;border-radius:50%;display:inline-block}.own.alive{background:var(--ok)}.own.dead{background:var(--bad)}.own.none{border:1px solid var(--muted)}
+.own{width:8px;height:8px;border-radius:50%;display:inline-block}.own.alive{background:var(--ok)}.own.dead{background:var(--bad)}.own.none{border:1px solid var(--muted)}.own.unknown{border:1px dashed var(--bad)}
 .agent{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px}
 .agent .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--muted)}.agent .dot.result{background:var(--ok)}
 .agent .last{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}

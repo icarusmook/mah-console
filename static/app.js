@@ -230,7 +230,7 @@ $("auto").onclick = async () => {
 
 // 작업 보드: 현재 프로젝트만, ETag로 바뀌었을 때만 다시 그린다
 const COLS = [["queue", "⏳ 대기열"], ["progress", "⚙️ 진행"], ["review", "🔍 검증"], ["done", "✅ 완료"]];
-const OWN = {alive: "세션 살아 있음", dead: "소유 세션 죽음", none: "소유 세션 없음"};
+const OWN = {alive: "세션 살아 있음", dead: "소유 세션 죽음", none: "소유 세션 없음", unknown: "생존 확인 실패"};
 let boardTag = null;
 async function loadBoard() {
   const t = tabsData && tabsData.tabs.find((x) => x.id === curTab);

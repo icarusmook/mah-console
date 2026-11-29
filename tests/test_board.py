@@ -95,3 +95,12 @@ def test_task_text_returns_task_and_log(tmp_path):
     mk(tmp_path, "t-1.x", "pending", log="[x] [DECISION] y\n")
     got = task_text(tmp_path, "t-1.x")
     assert got["task"].startswith("# t") and got["log"] == "[x] [DECISION] y\n"
+
+
+def test_liveness_failure_is_unknown_not_dead(tmp_path):
+    # 생존 확인(tasklist) 실패를 '모두 죽음'으로 보이지 않는다
+    p = "project: p\n"
+    mk(tmp_path, "r1", "in_progress", p, owner=("s1", "100"))
+    out = board(tmp_path, "p", NOW, alive=None)
+    cards = {c["name"]: c for col in out["columns"].values() for c in col}
+    assert cards["r1"]["owner"] == "unknown"
