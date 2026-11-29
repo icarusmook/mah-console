@@ -3,6 +3,8 @@ import json
 import threading
 from pathlib import Path
 
+from mah_console.params import write_new
+
 
 class Tabs:
     """make_console(prompt) → 시작 전 Console, limit() → 동시 한도, initial() → 첫 실행 때 열 프로젝트 목록."""
@@ -29,7 +31,7 @@ class Tabs:
 
     def _save(self):
         self.file.parent.mkdir(parents=True, exist_ok=True)
-        self.file.write_text(json.dumps(self.tabs, ensure_ascii=False), encoding="utf-8")
+        write_new(self.file, json.dumps(self.tabs, ensure_ascii=False).encode("utf-8"))
 
     def list(self):
         return [{**t, "running": self._alive(t["id"])} for t in self.tabs]

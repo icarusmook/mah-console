@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import subprocess
+import tempfile
 import time
 
 if os.name == "nt":
@@ -125,6 +126,14 @@ def save(harness, values, base_hash, check):
         return _save(harness, values, base_hash, check)
 
 
+def write_new(p, data):
+    """같은 폴더에 새 이름으로 배타 생성한 뒤 바꿔 끼운다 — 그 자리에 미리 둔 링크를 따라 덮어쓰지 않는다(레드팀 r5)."""
+    fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=p.name + ".", suffix=".tmp")
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    os.replace(tmp, p)
+
+
 @contextmanager
 def _lock(p, wait=150):
     """OS 파일 잠금(<파일>.oslock). 쥔 프로세스가 끝나면 OS가 풀어 잔재를 치울 일이 없다(레드팀 r3 #5).
@@ -179,10 +188,8 @@ def _save(harness, values, base_hash, check):
             _set(ov, k, v)
     bak = p.with_name("overrides.json.bak")
     if raw is not None:
-        bak.write_bytes(raw)
-    tmp = p.with_name("overrides.json.tmp")
-    tmp.write_text(json.dumps(ov, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, p)
+        write_new(bak, raw)
+    write_new(p, (json.dumps(ov, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     try:
         err = check(harness)
     except Exception as e:  # 시간 초과·실행 실패도 거부로 본다 — 검증 안 된 설정을 남기지 않는다(레드팀 r1 #6)

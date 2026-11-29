@@ -82,3 +82,14 @@ def test_broken_state_file_falls_back_to_initial(tmp_path):
 def test_get_creates_console_once(tmp_path):
     tabs, made = make(tmp_path)
     assert tabs.get("t1") is tabs.get("t1") and len(made) == 1
+
+
+def test_save_does_not_write_through_linked_state_file(tmp_path):
+    # 레드팀 r5: 탭 상태 파일이 다른 파일의 hard link여도 그 파일은 그대로다
+    import os
+    tabs, _ = make(tmp_path)
+    victim = tmp_path / "victim.txt"; victim.write_text("keep", encoding="utf-8")
+    tabs.file.unlink(missing_ok=True)
+    os.link(victim, tabs.file)
+    tabs.add("x")
+    assert victim.read_text(encoding="utf-8") == "keep"

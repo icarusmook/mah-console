@@ -149,3 +149,15 @@ def test_overlapping_saves_one_wins_other_conflicts(harness):
         params.save(harness, {"policy.sessions.max_concurrent": 4}, h0, lambda h: None)
     t.join(5)
     assert json.loads(ovfile(harness).read_text(encoding="utf-8"))["policy"]["sessions"]["max_concurrent"] == 3
+
+
+def test_save_does_not_write_through_linked_backup(harness):
+    # 레드팀 r5: 고정 이름 .bak이 다른 파일의 hard link여도 그 파일은 그대로다
+    import os
+    params.save(harness, {"policy.sessions.max_concurrent": 3}, params.state(harness)["hash"], lambda h: None)
+    victim = harness / "victim.txt"; victim.write_text("keep", encoding="utf-8")
+    bak = ovfile(harness).with_name("overrides.json.bak")
+    bak.unlink(missing_ok=True)
+    os.link(victim, bak)
+    params.save(harness, {"policy.sessions.max_concurrent": 4}, params.state(harness)["hash"], lambda h: None)
+    assert victim.read_text(encoding="utf-8") == "keep"

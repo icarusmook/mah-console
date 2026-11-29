@@ -36,9 +36,12 @@ def check_harness(harness):
 def ensure_machine(harness):
     """하네스 _local/machine.json이 없을 때만 laptop 프로필로 만든다(GUI는 A 전용)."""
     p = Path(harness) / "_local" / "machine.json"
-    if not p.exists():
-        p.parent.mkdir(exist_ok=True)
-        p.write_text(json.dumps({"profile": "laptop"}) + "\n", encoding="utf-8")
+    p.parent.mkdir(exist_ok=True)
+    try:  # 배타 생성: 이미 있으면(끊긴 링크 포함) 건드리지 않는다
+        with open(p, "x", encoding="utf-8") as f:
+            f.write(json.dumps({"profile": "laptop"}) + "\n")
+    except FileExistsError:
+        pass
 
 
 def bind_socket():
