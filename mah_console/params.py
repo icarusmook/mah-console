@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import subprocess
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 POLICY = [  # (키, 이름, 최소, 최대, 단위) — 범위는 하네스 route_by_usage의 POLICY_LIMITS·SESSIONS_LIMITS와 같다(테스트로 확인)
@@ -112,7 +114,40 @@ def validate(harness, bash, python):
 
 
 def save(harness, values, base_hash, check):
-    """values: {키: 정수}. base_hash: 화면을 열 때의 파일 해시. check(harness) → 오류 문장 또는 None."""
+    """values: {키: 정수}. base_hash: 화면을 열 때의 파일 해시. check(harness) → 오류 문장 또는 None.
+    해시 확인부터 교체·검증·복구까지 프로세스 사이 잠금 안에서 한다(겹친 두 저장 중 하나는 409, 레드팀 r1 #5)."""
+    with _lock(_ovpath(harness)):
+        return _save(harness, values, base_hash, check)
+
+
+@contextmanager
+def _lock(p, wait=150, stale=300):
+    """mkdir 잠금(overrides.json.lock). 검증기가 최대 120초라 그보다 길게 기다린다."""
+    # ponytail: 나이만으로 잔재를 치운다(쥔 프로세스가 300초 넘게 멈추면 겹칠 수 있음). 필요하면 PID 생존 확인으로
+    lock = p.with_name(p.name + ".lock")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            lock.mkdir()
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > stale:
+                    lock.rmdir()
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() > deadline:
+                raise Conflict("다른 저장이 진행 중 — 잠시 뒤 다시 저장") from None
+            time.sleep(0.1)
+    try:
+        yield
+    finally:
+        lock.rmdir()
+
+
+def _save(harness, values, base_hash, check):
     spec = {i["key"]: i for i in items(harness)}
     for k, v in values.items():
         i = spec.get(k)
@@ -139,7 +174,10 @@ def save(harness, values, base_hash, check):
     tmp = p.with_name("overrides.json.tmp")
     tmp.write_text(json.dumps(ov, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, p)
-    err = check(harness)
+    try:
+        err = check(harness)
+    except Exception as e:  # 시간 초과·실행 실패도 거부로 본다 — 검증 안 된 설정을 남기지 않는다(레드팀 r1 #6)
+        err = f"검증기 실행 실패: {e}"
     if err:
         if raw is None:
             p.unlink()

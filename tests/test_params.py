@@ -113,3 +113,40 @@ def test_presets_skip_preference_threshold(harness):
     assert params.PRESETS["균형"]["policy.sessions.max_concurrent"] == 2
     valid = {i["key"] for i in params.items(harness)}
     assert keys <= valid
+
+
+def test_validator_exception_rolls_back(harness):
+    # 레드팀 r1 #6: 검증기가 예외(시간 초과 등)로 끝나도 원래 파일로 돌린다
+    ovfile(harness).write_text('{"policy": {"usage": {"stale_after_minutes": 20}}}', encoding="utf-8")
+    before = ovfile(harness).read_bytes()
+
+    def boom(h):
+        raise TimeoutError("timed out")
+    with pytest.raises(params.Invalid) as e:
+        params.save(harness, {"policy.sessions.max_concurrent": 3}, params.state(harness)["hash"], boom)
+    assert "검증기 실행 실패" in str(e.value)
+    assert ovfile(harness).read_bytes() == before
+
+
+def test_overlapping_saves_one_wins_other_conflicts(harness):
+    # 레드팀 r1 #5: 같은 기준 해시로 겹친 두 저장 — 하나만 반영되고 다른 하나는 Conflict(검증 중 겹치게 만든다)
+    import threading
+    h0 = params.state(harness)["hash"]
+    gate = threading.Event()
+
+    def slow(h):
+        gate.set()
+        threading.Event().wait(0.5)
+        return None
+    out = {}
+
+    def first():
+        out["a"] = params.save(harness, {"policy.sessions.max_concurrent": 3}, h0, slow)
+    t = threading.Thread(target=first)
+    t.start()
+    gate.wait(5)
+    with pytest.raises(params.Conflict):
+        params.save(harness, {"policy.sessions.max_concurrent": 4}, h0, lambda h: None)
+    t.join(5)
+    assert json.loads(ovfile(harness).read_text(encoding="utf-8"))["policy"]["sessions"]["max_concurrent"] == 3
+    assert not ovfile(harness).with_name("overrides.json.lock").exists()
