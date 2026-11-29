@@ -55,8 +55,9 @@ def _cookie(header, name):
     return ""
 
 
-def console_route(console):
-    """/ws/console: 연결은 하나만 둔다. 새 연결이 오면 이전 연결을 닫고, 버퍼부터 보낸 뒤 실시간 출력을 잇는다."""
+def console_route(console, path="/ws/console"):
+    """콘솔 하나의 WS. 연결은 하나만 둔다. 새 연결이 오면 이전 연결을 닫고, 버퍼부터 보낸 뒤 실시간 출력을 잇는다.
+    아직 시작 안 한 세션은 첫 연결 때 시작한다(PowerShell 탭)."""
     current = {"ws": None, "push": None}
     replaced = object()  # 이전 연결에 보내는 신호: 자기 루프에서 스스로 닫는다
 
@@ -67,6 +68,8 @@ def console_route(console):
         if current["push"] is not None:
             current["push"](replaced)
         current.update(ws=ws, push=push)
+        if console.pid is None:
+            await asyncio.to_thread(console.start)
         console.on_exit = lambda code: push({"type": "exit", "code": code})
         await ws.send_bytes(console.attach(push))
         if not console.alive and console.exit_code is not None:
@@ -101,14 +104,15 @@ def console_route(console):
                 current.update(ws=None, push=None)
                 console.attach(None)
 
-    return WebSocketRoute("/ws/console", endpoint)
+    return WebSocketRoute(path, endpoint)
 
 
 def create_app(token, port, routes=()):
     return Guard(Starlette(routes=list(routes)), token, port)
 
 
-def build_app(harness, token, port, console):
+def build_app(harness, token, port, consoles):
+    """consoles: {이름: Console}. 이름마다 /ws/console/<이름>을 연다."""
     async def index(request):
         return FileResponse(STATIC / "index.html")
 
@@ -120,4 +124,5 @@ def build_app(harness, token, port, console):
         return JSONResponse(summarize(Path(harness) / "_shared" / "usage.json", datetime.now(timezone.utc), gate))
 
     return create_app(token, port, [Route("/", index), Route("/api/usage", usage),
-                                    Mount("/static", StaticFiles(directory=STATIC)), console_route(console)])
+                                    Mount("/static", StaticFiles(directory=STATIC)),
+                                    *(console_route(c, f"/ws/console/{n}") for n, c in consoles.items())])

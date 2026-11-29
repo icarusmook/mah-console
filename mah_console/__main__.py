@@ -65,16 +65,20 @@ def main():
 
     token, sock = secrets.token_urlsafe(32), bind_socket()
     port = sock.getsockname()[1]
-    console = Console(["cmd", "/c", claude], cwd=args.harness, env=console_env(os.environ))
-    console.start()
+    env = console_env(os.environ)
+    shell = shutil.which("pwsh") or "powershell"
+    consoles = {"claude": Console(["cmd", "/c", claude], cwd=args.harness, env=env),
+                "pwsh": Console([shell, "-NoLogo"], cwd=args.harness, env=env)}  # PowerShell은 탭을 처음 열 때 시작
+    consoles["claude"].start()
     url = f"http://127.0.0.1:{port}/?t={token}"
     print(f"mah-console: {url}", flush=True)
     if not args.no_browser:
         webbrowser.open(url)
     try:
-        make_server(build_app(args.harness, token, port, console)).run(sockets=[sock])
+        make_server(build_app(args.harness, token, port, consoles)).run(sockets=[sock])
     finally:
-        console.stop()
+        for c in consoles.values():
+            c.stop()
 
 
 if __name__ == "__main__":

@@ -66,3 +66,18 @@ def test_new_connection_replaces_old(setup):
                 if types[-1] == "websocket.close":
                     break
             assert types[-1] == "websocket.close"
+
+
+def test_unstarted_console_starts_on_first_connect():
+    con = Console(["cmd"], cwd=".")
+    c = TestClient(create_app(token=TOKEN, port=8000, routes=[console_route(con, "/ws/console/pwsh")]),
+                   base_url=HDR["origin"])
+    c.cookies.set(COOKIE, TOKEN)
+    try:
+        assert con.pid is None
+        with c.websocket_connect("/ws/console/pwsh", headers=HDR) as ws:
+            ws.send_bytes(b"echo lazy-ok" + bytes([13]))
+            read_until(ws, b"lazy-ok")
+        assert con.alive
+    finally:
+        con.stop()
