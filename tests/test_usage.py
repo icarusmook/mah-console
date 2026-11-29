@@ -83,3 +83,11 @@ def test_stop_matches_harness_gate(tmp_path, gate, vals):
     v = by_name(summarize(path, NOW, gate))
     for vendor, name in (("claude", "Claude"), ("codex", "Codex")):
         assert (v[name]["state"] == "stop") == (gate.resource_gate(path, vendor, NOW)["action"] != "run")
+
+
+def test_zero_reset_windows_after_subscription_ends_do_not_crash(tmp_path, gate):
+    # 구독 종료(plan free) 뒤 codex 창이 used 0·resets_at 0·window_minutes 0으로 온다
+    d = sample()
+    d["codex"]["primary"] = d["codex"]["secondary"] = {"used_percentage": 0, "resets_at": 0, "window_minutes": 0}
+    v = by_name(summarize(write(tmp_path, d), NOW, gate))
+    assert v["Codex"]["windows"] == []

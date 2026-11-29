@@ -22,8 +22,9 @@ def load_gate(harness):
 
 
 def _valid(w):  # 판단 보류(오래된 자료)는 게이트가 창을 검사하지 않으므로 여기서 거른다
+    # 구독이 끝나면(plan free) 창이 resets_at 0으로 온다 — Windows에서 0초 시각 변환이 OSError라 창 없음으로 본다
     return isinstance(w, dict) and all(isinstance(w.get(k), (int, float)) and not isinstance(w.get(k), bool)
-                                       for k in ("used_percentage", "resets_at"))
+                                       for k in ("used_percentage", "resets_at")) and w["resets_at"] > 0
 
 
 def _remain(seconds):
