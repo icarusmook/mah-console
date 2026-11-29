@@ -2,7 +2,7 @@
 
 mah 하네스(`D:\AI\multiagent-harness`)를 노트북(A)에서 모니터링하고 실행을 관리하는 로컬 GUI다. 화면 오른쪽에 하네스 폴더의 실제 Claude Code(오케스트레이터) 콘솔을 두고, 위쪽에 벤더별 사용량 막대를 보여 준다.
 
-현재 단계는 P1(프로젝트 탭·작업 보드·예약 시작)까지다. 계획은 `plan_mgmt/`에 있다.
+현재 단계는 P2a(파라미터 탭)까지다. 역할 배정(P2b)은 하네스 5·8단계를 기다린다. 계획은 `plan_mgmt/`에 있다.
 
 ## 실행
 
@@ -20,6 +20,7 @@ python -m venv .venv
 - **프로젝트 탭**: 탭마다 오케스트레이터 콘솔이 하나씩 있다(모두 하네스 폴더에서 돈다). 탭 목록은 `%LOCALAPPDATA%\mah-console\tabs.json`이고, 처음 실행하면 진행·대기 작업이 있는 프로젝트로 채운다. 콘솔은 [시작]을 누를 때 뜬다. 동시 실행이 하네스 `policy.sessions.max_concurrent`(기본 2)에 닿으면 "대기"와 [그래도 시작]을 보인다. 실행 중인 탭의 ✕는 두 번 눌러야 닫힌다.
 - **작업 보드**: 현재 프로젝트의 `tasks/`를 대기열·진행·검증·완료로 보여 준다(읽기 전용, 5초마다 갱신). 작업의 프로젝트는 `task.md` 메타 `project:` → `target_repo` 폴더 이름 → `promote_to`의 `projects\<이름>` → `기타` 순으로 정한다. 카드를 누르면 `task.md`·`log.md` 원문을 보여 준다.
 - **예약 시작**(⏱, 기본 켬): 60초마다 하네스 `scheduler.sh next`를 보고, 시작할 작업이 있으면 그 프로젝트의 빈 탭에 `claude "(예약 시작) tasks/<작업> …"`을 띄운다. 이미 콘솔이 도는 탭에는 입력하지 않는다. 예약 시작 세션은 하네스 규칙상 push·배포·발송을 하지 않는다. Git Bash는 git 설치 폴더에서 찾고, 다르면 `MAH_BASH`로 지정한다.
+- **파라미터**(🎚️): 동시 실행 한도, 사용량 중지 기준, 벤더 선호 전환 차이, 사용량 정보 유효 시간, 워커 타임아웃을 바꾼다. 프리셋(절약·균형·품질)은 폼만 채우고, 저장 전에 diff를 보여 준다. 저장하면 하네스 `_local/overrides.json`에 기본값과 다른 값만 쓰고, 하네스 검증기(`config.sh`·`route_by_usage.py --policy`)가 거부하면 원래 파일로 돌린다. 다른 곳에서 파일이 바뀌었으면 덮어쓰지 않는다.
 
 ## 보안
 
@@ -34,7 +35,7 @@ python -m venv .venv
 ## 하네스와의 계약
 
 - 읽기: `_shared/usage.json`, 사용량 판정은 하네스 `_shared/adapters/route_by_usage.py`의 `resource_gate()`를 그대로 쓴다.
-- 쓰기: `_local/machine.json`(없을 때만). 보드는 `tasks/`를 읽기만 한다.
+- 쓰기: `_local/machine.json`(없을 때만), `_local/overrides.json`(파라미터 저장, 직전 판은 `.bak`). 보드는 `tasks/`를 읽기만 한다.
 - 실행: `_shared/scheduler.sh next`(예약 시작 판정).
 
 ## 테스트
