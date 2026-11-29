@@ -1,4 +1,4 @@
-# 실행 진입점: 하네스 확인, machine.json 준비, 토큰·포트 결정, 콘솔 시작, 서버 실행과 브라우저 열기.
+# 실행 진입점: 하네스 확인, machine.json 준비, 토큰·포트 결정, 탭·콘솔·예약 시작 준비, 서버 실행과 브라우저 열기.
 import argparse
 import json
 import os
@@ -6,7 +6,10 @@ import secrets
 import shutil
 import socket
 import sys
+import threading
+import time
 import webbrowser
+from datetime import datetime
 from pathlib import Path
 
 import uvicorn
@@ -44,6 +47,36 @@ def bind_socket():
     return sock
 
 
+def git_bash():
+    """하네스 스크립트용 Git Bash. MAH_BASH → git 설치 폴더의 bin/bash.exe. (PATH의 bash는 WSL일 수 있어 쓰지 않는다)"""
+    if os.environ.get("MAH_BASH"):
+        return os.environ["MAH_BASH"]
+    git = shutil.which("git")  # Git\cmd\git.exe 또는 Git\mingw64\bin\git.exe
+    for d in Path(git).resolve().parents if git else ():
+        if (d / "bin" / "bash.exe").exists() and (d / "usr" / "bin").is_dir():
+            return str(d / "bin" / "bash.exe")
+    return None
+
+
+def session_limit(harness):
+    """하네스 policy.sessions.max_concurrent(P1-D4). 정책을 읽을 수 없으면 1(안전한 쪽)."""
+    from mah_console.usage import load_gate
+    try:
+        return int(load_gate(harness).FULL_POLICY["sessions"]["max_concurrent"])
+    except (RuntimeError, AttributeError, KeyError, TypeError, ValueError):
+        return 1
+
+
+def active_projects(tasks):
+    from mah_console.board import board
+    counts = board(tasks, None, datetime.now(), set())["counts"]
+    return [p for p, c in counts.items() if c["progress"] or c["queue"]]
+
+
+def tabs_file():
+    return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "mah-console" / "tabs.json"
+
+
 def make_server(app):
     return uvicorn.Server(uvicorn.Config(app, log_level="warning", ws="websockets"))
 
@@ -60,25 +93,43 @@ def main():
         sys.exit(2)
     ensure_machine(args.harness)
 
+    from mah_console.autostart import AutoStart, scheduler_next
     from mah_console.console import Console
     from mah_console.server import build_app
+    from mah_console.tabs import Tabs
 
     token, sock = secrets.token_urlsafe(32), bind_socket()
     port = sock.getsockname()[1]
     env = console_env(os.environ)
     shell = shutil.which("pwsh") or "powershell"
-    consoles = {"claude": Console(["cmd", "/c", claude], cwd=args.harness, env=env),
-                "pwsh": Console([shell, "-NoLogo"], cwd=args.harness, env=env)}  # PowerShell은 탭을 처음 열 때 시작
-    consoles["claude"].start()
+    tasks = Path(args.harness) / "tasks"
+    # 탭 콘솔은 화면에서 시작을 누르거나 예약 시작될 때만 띄운다(P1-D3). 예약 시작 문장은 인자 하나로 넘긴다
+    tabs = Tabs(tabs_file(), lambda prompt=None: Console(["cmd", "/c", claude, *([prompt] if prompt else [])],
+                                                          cwd=args.harness, env=env),
+                lambda: session_limit(args.harness), lambda: active_projects(tasks))
+    shell_console = Console([shell, "-NoLogo"], cwd=args.harness, env=env)  # PowerShell은 처음 열 때 시작
+    bash = git_bash()
+
+    def next_task():
+        if not bash:
+            raise OSError("Git Bash를 찾을 수 없음(MAH_BASH로 지정)")
+        return scheduler_next(bash, args.harness)
+    auto = AutoStart(tabs, next_task, tasks)
+
+    def loop():  # 60초마다 예약 시작 판정(P1-D7)
+        while True:
+            auto.tick()
+            time.sleep(60)
+    threading.Thread(target=loop, daemon=True).start()
     url = f"http://127.0.0.1:{port}/?t={token}"
     print(f"mah-console: {url}", flush=True)
     if not args.no_browser:
         webbrowser.open(url)
     try:
-        make_server(build_app(args.harness, token, port, consoles)).run(sockets=[sock])
+        make_server(build_app(args.harness, token, port, tabs, shell_console, auto)).run(sockets=[sock])
     finally:
-        for c in consoles.values():
-            c.stop()
+        tabs.stop_all()
+        shell_console.stop()
 
 
 if __name__ == "__main__":

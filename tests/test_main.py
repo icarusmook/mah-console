@@ -62,3 +62,30 @@ def test_console_env_drops_parent_session_markers():
     env = console_env({"PATH": "x", "CLAUDE_JOB_DIR": "j", "CLAUDECODE": "1", "Claude_Pid": "9",
                        "CLAUDE_CODE_USE_BEDROCK": "1"})
     assert env == {"PATH": "x", "CLAUDE_CODE_USE_BEDROCK": "1"}
+
+
+def test_git_bash_finds_bin_bash_above_git(tmp_path, monkeypatch):
+    from mah_console import __main__ as m
+    git = tmp_path / "Git" / "mingw64" / "bin" / "git.exe"
+    for f in (git, tmp_path / "Git" / "bin" / "bash.exe"):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("")
+    (tmp_path / "Git" / "usr" / "bin").mkdir(parents=True)
+    monkeypatch.delenv("MAH_BASH", raising=False)
+    monkeypatch.setattr(m.shutil, "which", lambda name: str(git))
+    assert m.git_bash() == str(tmp_path / "Git" / "bin" / "bash.exe")
+    monkeypatch.setenv("MAH_BASH", "X:/bash.exe")
+    assert m.git_bash() == "X:/bash.exe"
+    monkeypatch.delenv("MAH_BASH")
+    monkeypatch.setattr(m.shutil, "which", lambda name: None)
+    assert m.git_bash() is None
+
+
+def test_session_limit_from_harness_policy_and_fallback(monkeypatch):
+    from mah_console import usage
+    from mah_console.__main__ import session_limit
+    assert session_limit(r"D:\AI\multiagent-harness") == 2
+    def broken(harness):
+        raise RuntimeError("정책 오류")
+    monkeypatch.setattr(usage, "load_gate", broken)
+    assert session_limit(r"D:\AI\multiagent-harness") == 1      # 정책을 못 읽으면 1
