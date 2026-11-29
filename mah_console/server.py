@@ -2,13 +2,19 @@
 import asyncio
 import hmac
 import json
+from datetime import datetime, timezone
+from pathlib import Path
 
 from starlette.applications import Starlette
-from starlette.responses import PlainTextResponse, RedirectResponse
-from starlette.routing import WebSocketRoute
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from starlette.routing import Mount, Route, WebSocketRoute
+from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
+from mah_console.usage import load_gate, summarize
+
 COOKIE = "mah_console"
+STATIC = Path(__file__).resolve().parent.parent / "static"
 
 
 class Guard:
@@ -100,3 +106,18 @@ def console_route(console):
 
 def create_app(token, port, routes=()):
     return Guard(Starlette(routes=list(routes)), token, port)
+
+
+def build_app(harness, token, port, console):
+    async def index(request):
+        return FileResponse(STATIC / "index.html")
+
+    async def usage(request):
+        try:
+            gate = load_gate(harness)
+        except RuntimeError as e:
+            return JSONResponse({"error": str(e)}, 500)
+        return JSONResponse(summarize(Path(harness) / "_shared" / "usage.json", datetime.now(timezone.utc), gate))
+
+    return create_app(token, port, [Route("/", index), Route("/api/usage", usage),
+                                    Mount("/static", StaticFiles(directory=STATIC)), console_route(console)])

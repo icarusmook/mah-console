@@ -82,3 +82,15 @@ def test_ws_foreign_host_rejected():
 def test_ws_ok():
     with authed().websocket_connect("/ws/ping", headers={**HOST, "origin": ORIGIN}) as ws:
         assert ws.receive_text() == "pong"
+
+
+def test_built_app_serves_page_usage_and_static_only_when_authed():
+    from mah_console.console import Console
+    from mah_console.server import build_app
+    c = TestClient(build_app(r"D:\AI\multiagent-harness", TOKEN, 8000, Console(["cmd"], cwd=".")), base_url=ORIGIN)
+    for path in ("/", "/api/usage", "/static/app.js", "/static/vendor/xterm/xterm.js"):
+        assert c.get(path).status_code == 401, path
+    c.cookies.set(COOKIE, TOKEN)
+    assert "xterm.js" in c.get("/").text
+    assert [v["name"] for v in c.get("/api/usage").json()] == ["Claude", "Codex", "Gemini"]
+    assert c.get("/static/app.js").status_code == 200

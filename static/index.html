@@ -1,0 +1,38 @@
+<!-- mah-console P0 화면: 사용량 막대, 왼쪽 메뉴(P1 이후 자리), 오른쪽 오케스트레이터 콘솔 -->
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mah-console</title>
+<link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="top">
+  <h1>🎛️ mah-console</h1>
+  <div class="usage" id="usage"></div>
+  <span class="badge" id="updated">—</span>
+  <button class="btn" id="theme" title="테마 전환">🌓</button>
+</div>
+<main>
+  <nav>
+    <button disabled title="검토 대기함 (P3)">📥</button>
+    <button disabled title="작업 보드 (P1)">🗂️</button>
+    <button disabled title="역할 배정 (P2)">🧩</button>
+    <button disabled title="파라미터 (P2)">🎚️</button>
+    <button disabled title="자동 처리 (P3)">🧾</button>
+  </nav>
+  <section id="left"><p class="muted">P1 이후 화면이 들어올 자리입니다.</p></section>
+  <div id="split" title="끌어서 폭 조절"></div>
+  <section id="console">
+    <div class="bar2">🖥️ 오케스트레이터 <span class="badge" id="cstate">연결 중</span><span style="flex:1"></span><button class="btn" id="restart">재시작</button></div>
+    <div id="ended" hidden>세션 종료(코드 <b id="code"></b>) · <button class="btn primary" id="restart2">재시작</button></div>
+    <div id="term"></div>
+  </section>
+</main>
+<script src="/static/vendor/xterm/xterm.js"></script>
+<script src="/static/vendor/xterm/addon-fit.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
