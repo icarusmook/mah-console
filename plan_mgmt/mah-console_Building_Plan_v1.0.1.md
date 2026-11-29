@@ -6,7 +6,7 @@
 - 이전 판: `old/mah-console_Building_Plan_v1.0.0.md` (1.0.1: §4 사용량 상태 문구에서 '주의' 제거, P0 Lv2 P0-D8), `old/mah-console_Building_Plan_v0.1.0.md`(초안)
 - 작성일: 2026-11-28
 - 확정 목업: `docs/gui-mockup.html` (커밋 `7c0e39f`)
-- 짝 문서: `D:\AI\multiagent-harness\plan_mgmt\MAH_Building_Plan_v1.0.1.md` (하네스 변경)
+- 짝 문서: `D:\AI\multiagent-harness\plan_mgmt\MAH_Building_Plan_v1.0.2.md` (하네스 변경)
 
 ## 1. 목적
 
