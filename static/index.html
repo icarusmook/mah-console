@@ -1,4 +1,4 @@
-<!-- mah-console P0 화면: 사용량 막대, 왼쪽 메뉴(P1 이후 자리), 오른쪽 오케스트레이터 콘솔 -->
+<!-- mah-console 화면: 사용량 막대, 프로젝트 탭, 작업 보드(P1), 오른쪽 탭별 오케스트레이터 콘솔 -->
 <!doctype html>
 <html lang="ko">
 <head>
@@ -13,18 +13,27 @@
   <h1>🎛️ mah-console</h1>
   <div class="usage" id="usage"></div>
   <span class="badge" id="updated">—</span>
+  <button class="btn" id="auto" title="대기열 작업을 빈 탭에 자동으로 시작">⏱ 예약 시작</button>
   <button class="btn" id="ctoggle" title="콘솔 보이기·숨기기 (세션은 계속 돈다)">🖥️</button>
   <button class="btn" id="theme" title="테마 전환">🌓</button>
 </div>
+<div class="ptabs" id="ptabs"></div>
 <main>
   <nav>
     <button disabled title="검토 대기함 (P3)">📥</button>
-    <button disabled title="작업 보드 (P1)">🗂️</button>
+    <button class="on" title="작업 보드">🗂️</button>
     <button disabled title="역할 배정 (P2)">🧩</button>
     <button disabled title="파라미터 (P2)">🎚️</button>
     <button disabled title="자동 처리 (P3)">🧾</button>
   </nav>
-  <section id="left"><p class="muted">P1 이후 화면이 들어올 자리입니다.</p></section>
+  <section id="left">
+    <h2>🗂️ 작업 보드 <span class="scope" id="scope"></span> <span class="badge" id="bstamp"></span></h2>
+    <div id="warnings"></div>
+    <div class="kanban" id="kanban"></div>
+    <p class="note">읽기 전용 — 상태 변경은 오케스트레이터가 log 기준으로 한다. 카드를 누르면 task.md·log.md 원문.</p>
+    <div id="detail" hidden><div class="dhead"><b id="dname"></b><button class="btn" id="dclose">닫기</button></div>
+      <h4>task.md</h4><pre id="dtask"></pre><h4>log.md (최근 40줄)</h4><pre id="dlog"></pre></div>
+  </section>
   <div id="split" title="끌어서 폭 조절"></div>
   <section id="console">
     <div class="bar2">
@@ -33,8 +42,8 @@
       <button class="btn" id="restart">재시작</button><button class="btn" id="hide" title="콘솔 숨기기 (세션은 계속 돈다)">✕</button>
     </div>
     <div id="ended" hidden>세션 종료(코드 <b id="code"></b>) · <button class="btn primary" id="restart2">재시작</button></div>
-    <div class="term" id="term-claude"></div>
-    <div class="term" id="term-pwsh" hidden></div>
+    <div id="idle" hidden><span id="idletext"></span> <button class="btn primary" id="start">시작</button></div>
+    <div id="terms"></div>
   </section>
 </main>
 <script src="/static/vendor/xterm/xterm.js"></script>

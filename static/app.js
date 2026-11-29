@@ -1,4 +1,4 @@
-// mah-console 화면 동작: 콘솔 세션(오케스트레이터·PowerShell) 탭과 WebSocket 중계, 콘솔 숨기기, 사용량 막대 30초 갱신, 경계선 끌기, 테마 전환.
+// mah-console 화면 동작: 사용량 막대, 프로젝트 탭(탭마다 오케스트레이터 콘솔), 작업 보드 5초 갱신, PowerShell, 예약 시작 토글, 콘솔 숨기기, 경계선, 테마.
 const COLORS = {Claude: "var(--claude)", Codex: "var(--codex)", Gemini: "var(--gemini)"};
 const $ = (id) => document.getElementById(id);
 
@@ -45,36 +45,46 @@ function vendorEl(v) {
   return d;
 }
 
-// 콘솔 세션: 이름마다 xterm 하나와 WS 하나. 탭을 바꿔도 둘 다 연결을 유지해 화면 내용이 남는다.
+// 콘솔 세션: 키("tab:<id>" 또는 "pwsh")마다 xterm 하나와 WS 하나. 탭을 바꿔도 연결을 유지해 화면 내용이 남는다.
 const enc = new TextEncoder();
 const sessions = {};
-let active = "claude";
+let curTab = null, kind = "claude";            // 현재 프로젝트 탭 id, 콘솔 종류(claude | pwsh)
+const activeKey = () => kind === "pwsh" ? "pwsh" : (curTab ? "tab:" + curTab : null);
 
-function makeSession(name) {
+function makeSession(key) {
+  const box = el("div", "term");
+  box.hidden = true;
+  $("terms").append(box);
   const term = new Terminal({fontFamily: "Consolas, 'D2Coding', monospace", fontSize: 13, cursorBlink: true,
     theme: {background: "#0f1117", foreground: "#d1d5db"}});
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
-  term.open($("term-" + name));
-  const s = {name, term, fit, ws: null, state: "연결 중", exitCode: null};
+  term.open(box);
+  const s = {key, box, term, fit, ws: null, state: "연결 중", exitCode: null, idle: null, dead: false};
   term.onData((d) => { if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode(d)); });
   s.resize = () => {
-    if ($("term-" + name).hidden || document.body.classList.contains("noconsole")) return;
+    if (box.hidden || document.body.classList.contains("noconsole")) return;
     fit.fit();
     if (s.ws && s.ws.readyState === 1) s.ws.send(JSON.stringify({type: "resize", cols: term.cols, rows: term.rows}));
   };
   s.connect = () => {
-    const ws = new WebSocket("ws://" + location.host + "/ws/console/" + name);
+    if (s.dead) return;
+    const path = key === "pwsh" ? "pwsh" : "tab/" + key.slice(4);
+    const ws = new WebSocket("ws://" + location.host + "/ws/console/" + path);
     s.ws = ws;
     ws.binaryType = "arraybuffer";
-    ws.onopen = () => { setState(s, "연결됨"); term.reset(); s.resize(); };
+    ws.onopen = () => { s.exitCode = null; s.idle = null; setState(s, "연결됨"); term.reset(); s.resize(); };
     ws.onmessage = (e) => {
       if (typeof e.data !== "string") return term.write(new Uint8Array(e.data));
       const m = JSON.parse(e.data);
       if (m.type === "exit") { s.exitCode = m.code; setState(s, "종료됨"); }
+      else if (m.type === "idle") { s.idle = m; setState(s, "시작 전"); }
+      else if (m.type === "started") { s.idle = null; setState(s, "연결됨"); setTimeout(s.resize, 300); }
     };
     ws.onclose = (e) => {
       if (e.code === 4000) return setState(s, "다른 창에서 연결함");
+      if (e.code === 4404) { s.dead = true; return setState(s, "탭 없음"); }
+      if (e.code === 4001) return s.connect();          // 예약 시작으로 새 세션이 됨 → 바로 다시 붙는다
       setState(s, "연결 끊김 · 3초 뒤 재연결");
       setTimeout(s.connect, 3000);
     };
@@ -86,41 +96,191 @@ function makeSession(name) {
     setState(s, "연결됨");
     setTimeout(s.resize, 300);
   };
+  s.start = () => s.ws.send(JSON.stringify({type: "start", force: !!s.idle && s.idle.running >= s.idle.limit}));
+  s.dispose = () => { s.dead = true; if (s.ws) s.ws.close(); term.dispose(); box.remove(); };
   s.connect();
   return s;
 }
 
 function setState(s, text) {
   s.state = text;
-  if (s.name === active) showChrome();
+  if (s.key === activeKey()) showChrome();
 }
 
 function showChrome() {
-  const s = sessions[active];
-  $("cstate").textContent = s.state;
-  $("ended").hidden = s.exitCode === null;
-  $("code").textContent = s.exitCode ?? "";
+  const s = sessions[activeKey()];
+  $("cstate").textContent = s ? s.state : "탭 없음";
+  $("ended").hidden = !s || s.exitCode === null;
+  $("code").textContent = s && s.exitCode !== null ? s.exitCode : "";
+  $("idle").hidden = !s || !s.idle;
+  if (s && s.idle) {
+    const full = s.idle.running >= s.idle.limit;
+    $("idletext").textContent = full ? `대기 — 동시 실행 ${s.idle.running}/${s.idle.limit}` : "오케스트레이터 세션 시작 전";
+    $("start").textContent = full ? "그래도 시작" : "시작";
+  }
 }
 
-function switchTo(name) {
-  active = name;
-  for (const b of document.querySelectorAll(".ctab")) b.classList.toggle("on", b.dataset.s === name);
-  for (const t of document.querySelectorAll(".term")) t.hidden = t.id !== "term-" + name;
-  if (!sessions[name]) sessions[name] = makeSession(name);  // PowerShell은 처음 열 때 시작
+function showConsole() {
+  const key = activeKey();
+  for (const b of document.querySelectorAll(".ctab")) b.classList.toggle("on", b.dataset.s === kind);
+  if (key && !sessions[key]) sessions[key] = makeSession(key);  // 처음 볼 때 연결(탭 콘솔은 시작 버튼을 기다린다)
+  for (const s of Object.values(sessions)) s.box.hidden = s.key !== key;
   showChrome();
-  sessions[name].resize();
-  sessions[name].term.focus();
+  if (key) { sessions[key].resize(); sessions[key].term.focus(); }
 }
 
-for (const b of document.querySelectorAll(".ctab")) b.onclick = () => switchTo(b.dataset.s);
-$("restart").onclick = $("restart2").onclick = () => sessions[active].restart();
-new ResizeObserver(() => sessions[active] && sessions[active].resize()).observe($("console"));
+for (const b of document.querySelectorAll(".ctab")) b.onclick = () => { kind = b.dataset.s; showConsole(); };
+$("restart").onclick = $("restart2").onclick = () => sessions[activeKey()] && sessions[activeKey()].restart();
+$("start").onclick = () => sessions[activeKey()] && sessions[activeKey()].start();
+new ResizeObserver(() => sessions[activeKey()] && sessions[activeKey()].resize()).observe($("console"));
+
+// 프로젝트 탭: 서버의 탭 목록을 5초마다 읽는다(진행·대기 개수, 콘솔 실행 여부)
+let tabsData = null, adding = false;
+async function loadTabs() {
+  try {
+    const r = await fetch("/api/tabs");
+    tabsData = await r.json();
+  } catch (e) { return; }
+  const ids = tabsData.tabs.map((t) => t.id);
+  for (const key of Object.keys(sessions)) {
+    if (key.startsWith("tab:") && !ids.includes(key.slice(4))) { sessions[key].dispose(); delete sessions[key]; }
+  }
+  if (!ids.includes(curTab)) selectTab(ids[0] || null);
+  if (!adding) renderTabs();
+  const a = $("auto");
+  a.textContent = tabsData.autostart ? "⏱ 예약 시작 켬" : "⏱ 예약 시작 끔";
+  a.classList.toggle("primary", !!tabsData.autostart);
+  a.title = tabsData.autostart_error ? "⚠ " + tabsData.autostart_error : "대기열 작업을 빈 탭에 자동으로 시작";
+}
+
+function renderTabs() {
+  const items = tabsData.tabs.map((t) => {
+    const d = el("div", "ptab" + (t.id === curTab ? " on" : ""));
+    const q = [t.progress ? `진행 ${t.progress}` : "", t.queue ? `대기 ${t.queue}` : ""].filter(Boolean).join(" · ");
+    const x = el("button", "x", "✕");
+    x.title = "탭 닫기(콘솔을 끈다)";
+    x.onclick = (e) => { e.stopPropagation(); closeTab(t, x); };
+    d.append(el("span", "dot" + (t.running ? " live" : "")), el("span", "", t.project), el("span", "q", q), x);
+    d.onclick = () => selectTab(t.id);
+    return d;
+  });
+  const add = el("div", "ptab add");
+  if (adding) {
+    const inp = el("input");
+    inp.setAttribute("list", "projlist");
+    inp.placeholder = "프로젝트 이름";
+    const dl = el("datalist");
+    dl.id = "projlist";
+    for (const p of tabsData.projects) { const o = el("option"); o.value = p; dl.append(o); }
+    inp.onkeydown = async (e) => {
+      if (e.key === "Escape") { adding = false; return renderTabs(); }
+      if (e.key !== "Enter" || !inp.value.trim()) return;
+      const r = await fetch("/api/tabs", {method: "POST", headers: {"content-type": "application/json"},
+        body: JSON.stringify({project: inp.value.trim()})});
+      adding = false;
+      if (r.ok) { const id = (await r.json()).id; await loadTabs(); selectTab(id); } else renderTabs();
+    };
+    add.append(inp, dl);
+    setTimeout(() => inp.focus(), 0);
+  } else {
+    add.textContent = "＋ 프로젝트";
+    add.onclick = () => { adding = true; renderTabs(); };
+  }
+  $("ptabs").replaceChildren(...items, add);
+}
+
+async function closeTab(t, x) {
+  if (t.running && !x.classList.contains("confirm")) {   // 브라우저 대화상자 대신 두 번 누르기로 확인
+    x.classList.add("confirm");
+    x.textContent = "닫기?";
+    return setTimeout(() => { x.classList.remove("confirm"); x.textContent = "✕"; }, 3000);
+  }
+  await fetch("/api/tabs/" + t.id, {method: "DELETE"});
+  loadTabs();
+}
+
+function selectTab(id) {
+  curTab = id;
+  kind = "claude";
+  boardTag = null;
+  $("detail").hidden = true;
+  if (tabsData && !adding) renderTabs();
+  showConsole();
+  loadBoard();
+}
+
+$("auto").onclick = async () => {
+  if (!tabsData || tabsData.autostart === null) return;
+  await fetch("/api/autostart", {method: "POST", headers: {"content-type": "application/json"},
+    body: JSON.stringify({enabled: !tabsData.autostart})});
+  loadTabs();
+};
+
+// 작업 보드: 현재 프로젝트만, ETag로 바뀌었을 때만 다시 그린다
+const COLS = [["queue", "⏳ 대기열"], ["progress", "⚙️ 진행"], ["review", "🔍 검증"], ["done", "✅ 완료"]];
+const OWN = {alive: "세션 살아 있음", dead: "소유 세션 죽음", none: "소유 세션 없음"};
+let boardTag = null;
+async function loadBoard() {
+  const t = tabsData && tabsData.tabs.find((x) => x.id === curTab);
+  $("scope").textContent = t ? t.project : "—";
+  if (!t) return $("kanban").replaceChildren();
+  let r;
+  try {
+    r = await fetch("/api/board?project=" + encodeURIComponent(t.project), {headers: boardTag ? {"if-none-match": boardTag} : {}});
+  } catch (e) { return; }
+  if (r.status === 304 || !r.ok) return;
+  boardTag = r.headers.get("etag");
+  const b = await r.json();
+  $("warnings").replaceChildren(...b.warnings.map((w) => el("p", "warn", "⚠ " + w)));
+  $("kanban").replaceChildren(...COLS.map(([k, title]) => {
+    const col = el("div", "col");
+    col.append(el("h4", "", `${title} ${b.columns[k].length}`), ...b.columns[k].map(cardEl));
+    return col;
+  }));
+  $("bstamp").textContent = "🔄 " + new Date().toLocaleTimeString("ko-KR", {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+}
+
+function ago(min) {
+  if (min === null || min === undefined) return "—";
+  if (min >= 1440) return `${Math.floor(min / 1440)}d ${Math.floor(min % 1440 / 60)}h`;
+  return min >= 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}m` : `${min}m`;
+}
+
+function cardEl(c) {
+  const d = el("div", "task");
+  d.append(el("b", "", (c.warn ? "⚠ " : "") + c.name));
+  const own = el("span", "own " + c.owner);
+  own.title = OWN[c.owner];
+  const meta = el("div", "meta");
+  meta.append(own, el("span", "badge", c.status), el("span", "", c.priority), el("span", "", "⏱ " + ago(c.elapsed_min)));
+  d.append(meta);
+  for (const a of c.agents) {
+    const r = el("div", "agent");
+    r.append(el("span", "dot " + a.state), el("b", "", a.role),
+      el("span", "last", (a.state === "result" ? "결과 있음" : "실행 중 또는 대기") + (a.tag ? " · " + a.tag : "")));
+    d.append(r);
+  }
+  if (c.last) d.append(el("div", "last", c.last));
+  d.onclick = () => showDetail(c.name);
+  return d;
+}
+
+async function showDetail(name) {
+  const r = await fetch("/api/task/" + encodeURIComponent(name));
+  if (!r.ok) return;
+  const t = await r.json();
+  $("dname").textContent = name;
+  $("dtask").textContent = t.task;
+  $("dlog").textContent = t.log.split("\n").slice(-41).join("\n");
+  $("detail").hidden = false;
+}
+$("dclose").onclick = () => { $("detail").hidden = true; };
 
 // 콘솔 숨기기·보이기: 세션은 서버에서 계속 돈다
 function setConsoleVisible(show) {
   document.body.classList.toggle("noconsole", !show);
   try { localStorage.setItem("mah.console.hidden", show ? "" : "1"); } catch (e) {}
-  if (show) setTimeout(() => { sessions[active].resize(); sessions[active].term.focus(); }, 0);
+  if (show) setTimeout(() => { const s = sessions[activeKey()]; if (s) { s.resize(); s.term.focus(); } }, 0);
 }
 $("ctoggle").onclick = () => setConsoleVisible(document.body.classList.contains("noconsole"));
 $("hide").onclick = () => setConsoleVisible(false);
@@ -137,9 +297,10 @@ $("theme").onclick = () => {
   r.dataset.theme = cur === "dark" ? "light" : "dark";
 };
 
-sessions.claude = makeSession("claude");
 let hidden = false;
 try { hidden = localStorage.getItem("mah.console.hidden") === "1"; } catch (e) {}
 setConsoleVisible(!hidden);
 loadUsage();
 setInterval(loadUsage, 30000);
+loadTabs();
+setInterval(() => { loadTabs(); loadBoard(); }, 5000);
