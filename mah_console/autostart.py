@@ -68,7 +68,11 @@ def reserve(task_dir, now=time.time):
         with _lock(mark, wait=5):
             if mark.exists() and now() - mark.stat().st_mtime < REPEAT_S:
                 return None
-            mark.write_text(token, encoding="utf-8")
+            # 새 파일을 만들어 바꿔 끼운다 — 기존 표식(링크일 수도 있음)의 내용을 덮어쓰지 않는다(레드팀 r4 #3)
+            tmp = mark.with_name(f".autostart.{os.getpid()}.tmp")
+            with open(tmp, "x", encoding="utf-8") as f:
+                f.write(token)
+            os.replace(tmp, mark)
             return token
     except (Conflict, OSError):
         return None

@@ -115,3 +115,14 @@ def test_stale_mark_reclaimed_by_only_one(tmp_path):
     assert (d / ".autostart").read_text(encoding="utf-8") == mine[0]
     release(d, mine[0])
     assert not (d / ".autostart").exists()
+
+
+def test_reserve_does_not_write_through_linked_mark(tmp_path):
+    # 레드팀 r4 #3: 오래된 표식이 다른 파일의 hard link여도 그 파일 내용은 그대로다
+    from mah_console.autostart import reserve
+    d = tmp_path / "job"; d.mkdir()
+    victim = tmp_path / "overrides.json"; victim.write_text('{"keep": 1}', encoding="utf-8")
+    os.link(victim, d / ".autostart")
+    os.utime(victim, (1, 1))
+    assert reserve(d)
+    assert victim.read_text(encoding="utf-8") == '{"keep": 1}'
