@@ -2,14 +2,16 @@
 const COLORS = {Claude: "var(--claude)", Codex: "var(--codex)", Gemini: "var(--gemini)"};
 const $ = (id) => document.getElementById(id);
 
-// 접속 토큰: 시작 URL의 ?t=를 이 출처(포트별)의 저장소에 두고 주소창에서 지운다. 쿠키는 쓰지 않는다(포트를 가리지 않아서)
-const TOKEN = (() => {
-  let t = new URLSearchParams(location.search).get("t");
-  try { if (t) localStorage.setItem("mah.token", t); else t = localStorage.getItem("mah.token"); } catch (e) {}
-  if (location.search) history.replaceState(null, "", "/");
-  return t || "";
-})();
-const api = (url, opts = {}) => fetch(url, {...opts, headers: {...(opts.headers || {}), "x-mah-token": TOKEN}});
+// 접속 토큰: 시작 URL의 ?t=를 이 출처(포트별)의 저장소에 두고 주소창에서 지운다. 쿠키는 쓰지 않는다(포트를 가리지 않아서).
+// URL 토큰은 서버가 받아들일 때만 저장한다. 잘못된 링크(/?t=wrong)가 저장해 둔 정상 토큰을 덮지 않게(레드팀 r2 #6)
+let TOKEN = "";
+try { TOKEN = localStorage.getItem("mah.token") || ""; } catch (e) {}
+const urlToken = new URLSearchParams(location.search).get("t");
+if (location.search) history.replaceState(null, "", "/");
+const ready = !urlToken ? Promise.resolve() : fetch("/api/usage", {headers: {"x-mah-token": urlToken}})
+  .then((r) => { if (r.ok) { TOKEN = urlToken; try { localStorage.setItem("mah.token", urlToken); } catch (e) {} } })
+  .catch(() => {});
+const api = async (url, opts = {}) => { await ready; return fetch(url, {...opts, headers: {...(opts.headers || {}), "x-mah-token": TOKEN}}); };
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -76,7 +78,8 @@ function makeSession(key) {
     fit.fit();
     if (s.ws && s.ws.readyState === 1) s.ws.send(JSON.stringify({type: "resize", cols: term.cols, rows: term.rows}));
   };
-  s.connect = () => {
+  s.connect = async () => {
+    await ready;
     if (s.dead) return;
     const path = key === "pwsh" ? "pwsh" : "tab/" + key.slice(4);
     const ws = new WebSocket("ws://" + location.host + "/ws/console/" + path + "?t=" + encodeURIComponent(TOKEN));
