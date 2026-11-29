@@ -93,6 +93,7 @@ def main():
         sys.exit(2)
     ensure_machine(args.harness)
 
+    from mah_console import params
     from mah_console.autostart import AutoStart, scheduler_next
     from mah_console.console import Console
     from mah_console.server import build_app
@@ -126,7 +127,8 @@ def main():
     if not args.no_browser:
         webbrowser.open(url)
     try:
-        make_server(build_app(args.harness, token, port, tabs, shell_console, auto)).run(sockets=[sock])
+        check = (lambda h: params.validate(h, bash, sys.executable)) if bash else None
+        make_server(build_app(args.harness, token, port, tabs, shell_console, auto, check)).run(sockets=[sock])
     finally:
         tabs.stop_all()
         shell_console.stop()

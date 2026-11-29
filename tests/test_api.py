@@ -92,3 +92,27 @@ def test_autostart_toggle(env):
     assert c.get("/api/tabs").json()["autostart"] is True
     c.post("/api/autostart", json={"enabled": False})
     assert auto.enabled is False and c.get("/api/tabs").json()["autostart"] is False
+
+
+def test_params_api(tmp_path):
+    from tests.test_params import HARNESS
+    import shutil
+    h = tmp_path / "h"
+    shutil.copytree(HARNESS / "_shared", h / "_shared", ignore=shutil.ignore_patterns("__pycache__", "usage.json"))
+    (h / "_local").mkdir()
+    errs = {"v": None}
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: Console(["cmd"], cwd="."), lambda: 1, lambda: [])
+    c = TestClient(build_app(h, TOKEN, 8000, tabs, Console(["cmd"], cwd="."), check=lambda _: errs["v"]), base_url=ORIGIN)
+    assert TestClient(c.app, base_url=ORIGIN).get("/api/params").status_code == 401
+    c.cookies.set(COOKIE, TOKEN)
+    st = c.get("/api/params").json()
+    assert st["hash"] == "" and "절약" in st["presets"]
+    ok = c.post("/api/params", json={"values": {"policy.sessions.max_concurrent": 3}, "base_hash": ""}, headers=HDR)
+    assert ok.status_code == 200 and ok.json()["hash"]
+    stale = c.post("/api/params", json={"values": {"policy.sessions.max_concurrent": 1}, "base_hash": ""}, headers=HDR)
+    assert stale.status_code == 409
+    assert c.post("/api/params", json={"values": {"x": 1}, "base_hash": ok.json()["hash"]}, headers=HDR).status_code == 400
+    assert c.post("/api/params", json={"values": []}, headers=HDR).status_code == 400
+    errs["v"] = "config: 거부"
+    bad = c.post("/api/params", json={"values": {"policy.sessions.max_concurrent": 4}, "base_hash": ok.json()["hash"]}, headers=HDR)
+    assert bad.status_code == 400 and "거부" in bad.json()["error"]

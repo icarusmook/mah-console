@@ -11,6 +11,7 @@ from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
+from mah_console import params
 from mah_console.board import board, etag, task_text
 from mah_console.usage import load_gate, summarize
 
@@ -141,8 +142,9 @@ async def _json_body(request):
     return body if isinstance(body, dict) else None
 
 
-def build_app(harness, token, port, tabs, shell, auto=None):
-    """tabs: 프로젝트 탭(Tabs), shell: 전역 PowerShell 콘솔, auto: 예약 시작(AutoStart, 없으면 None)."""
+def build_app(harness, token, port, tabs, shell, auto=None, check=None):
+    """tabs: 프로젝트 탭(Tabs), shell: 전역 PowerShell 콘솔, auto: 예약 시작(AutoStart, 없으면 None),
+    check: 하네스 설정 검증(harness → 오류 문장|None, 없으면 파라미터 저장 불가)."""
     tasks = Path(harness) / "tasks"
     handlers = {}
 
@@ -201,6 +203,22 @@ def build_app(harness, token, port, tabs, shell, auto=None):
         a.enabled = body["enabled"]
         return JSONResponse({"enabled": a.enabled})
 
+    async def params_view(request):
+        return JSONResponse(await asyncio.to_thread(params.state, harness))
+
+    async def params_save(request):  # P2-D2·D7
+        body = await _json_body(request)
+        if check is None:
+            return JSONResponse({"error": "하네스 검증기 없음(Git Bash 확인)"}, 503)
+        if not body or not isinstance(body.get("values"), dict) or not isinstance(body.get("base_hash"), str):
+            return JSONResponse({"error": "values(객체)·base_hash(문자열) 필요"}, 400)
+        try:
+            return JSONResponse(await asyncio.to_thread(params.save, harness, body["values"], body["base_hash"], check))
+        except params.Conflict as e:
+            return JSONResponse({"error": str(e)}, 409)
+        except params.Invalid as e:
+            return JSONResponse({"error": str(e)}, 400)
+
     async def tab_ws(ws):
         await tab_handler(ws.path_params["tid"])(ws)
 
@@ -209,6 +227,7 @@ def build_app(harness, token, port, tabs, shell, auto=None):
                             Route("/api/tabs/{tid}", tab_close, methods=["DELETE"]),
                             Route("/api/board", board_view), Route("/api/task/{name}", task_view),
                             Route("/api/autostart", autostart, methods=["POST"]),
+                            Route("/api/params", params_view), Route("/api/params", params_save, methods=["POST"]),
                             Mount("/static", StaticFiles(directory=STATIC)),
                             WebSocketRoute("/ws/console/pwsh", console_endpoint(lambda: shell)),
                             WebSocketRoute("/ws/console/tab/{tid}", tab_ws)])
