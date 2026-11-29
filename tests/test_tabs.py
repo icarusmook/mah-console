@@ -1,0 +1,79 @@
+# 프로젝트 탭 관리(tabs.py)의 추가·닫기·저장·복원·첫 실행 채움과 동시 한도(P1-D2·D3·D4) 회귀 테스트.
+import json
+
+from mah_console.tabs import Tabs
+
+
+class FakeConsole:
+    def __init__(self, prompt=None):
+        self.prompt, self.started, self.stopped, self.alive = prompt, 0, False, False
+
+    @property
+    def pid(self):
+        return 1 if self.started else None
+
+    def start(self):
+        self.started += 1
+        self.alive = True
+
+    def stop(self):
+        self.stopped, self.alive = True, False
+
+
+def make(tmp_path, limit=2, initial=("a", "b")):
+    made = []
+
+    def factory(prompt=None):
+        made.append(FakeConsole(prompt))
+        return made[-1]
+
+    return Tabs(tmp_path / "tabs.json", factory, lambda: limit, lambda: list(initial)), made
+
+
+def test_first_run_fills_from_active_projects_and_saves(tmp_path):
+    tabs, _ = make(tmp_path)
+    assert [t["project"] for t in tabs.list()] == ["a", "b"]
+    assert json.loads((tmp_path / "tabs.json").read_text(encoding="utf-8")) == [
+        {"id": "t1", "project": "a"}, {"id": "t2", "project": "b"}]
+
+
+def test_restore_add_close(tmp_path):
+    tabs, made = make(tmp_path)
+    tid = tabs.add("새 프로젝트 이름")
+    assert tid == "t3" and tabs.add("새 프로젝트 이름") == "t3"        # 같은 프로젝트는 같은 탭
+    tabs.start("t1")
+    tabs.close("t1")
+    assert made[0].stopped and tabs.get("t1") is None
+    again, _ = make(tmp_path, initial=("x",))                       # 파일이 있으면 첫 실행 채움을 하지 않음
+    assert [(t["id"], t["project"]) for t in again.list()] == [("t2", "b"), ("t3", "새 프로젝트 이름")]
+    assert again.add("c") == "t4"                                   # 닫은 id는 다시 쓰지 않음
+
+
+def test_console_starts_lazily_and_respects_limit(tmp_path):
+    tabs, made = make(tmp_path, limit=1, initial=("a", "b"))
+    assert made == []                                               # 만들기만 하고 띄우지 않음(P1-D3)
+    assert tabs.start("t1") is True and tabs.running() == 1
+    assert tabs.start("t2") is False and tabs.get("t2").pid is None  # 한도 1이 참
+    assert tabs.start("t2", force=True) is True                    # [그래도 시작]
+    assert tabs.running() == 2
+    tabs.get("t1").alive = False                                    # 콘솔이 끝나면 다시 셈
+    assert tabs.running() == 1
+    assert tabs.list()[0]["running"] is False and tabs.list()[1]["running"] is True
+
+
+def test_start_with_prompt_uses_new_console(tmp_path):
+    tabs, made = make(tmp_path)
+    assert tabs.start("t1", prompt="(예약 시작) tasks/x 재진입")
+    assert made[-1].prompt == "(예약 시작) tasks/x 재진입" and made[-1].started == 1
+
+
+def test_unknown_id(tmp_path):
+    tabs, _ = make(tmp_path)
+    assert tabs.get("t99") is None and tabs.start("t99") is False
+    tabs.close("t99")                                               # 없는 id 닫기는 무시
+
+
+def test_broken_state_file_falls_back_to_initial(tmp_path):
+    (tmp_path / "tabs.json").write_text("{not json", encoding="utf-8")
+    tabs, _ = make(tmp_path)
+    assert [t["project"] for t in tabs.list()] == ["a", "b"]
