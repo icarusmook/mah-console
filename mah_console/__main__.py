@@ -12,6 +12,16 @@ from pathlib import Path
 import uvicorn
 
 DEFAULT_HARNESS = r"D:\AI\multiagent-harness"
+# 부모 Claude Code 세션이 남기는 표식. 상속되면 콘솔의 claude가 하위 세션으로 동작하고(기록 끔),
+# CLAUDE_JOB_DIR은 하네스 게이트 G0가 백그라운드 세션으로 판정해 워커 호출을 막는다.
+PARENT_SESSION_VARS = {"CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_CHILD_NOTES_DIR",
+                       "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT",
+                       "CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
+                       "CLAUDE_JOB_DIR", "CLAUDE_PID", "CLAUDE_SESSION_ID", "CLAUDE_TITLE", "CLAUDE_TARGET"}
+
+
+def console_env(environ):
+    return {k: v for k, v in environ.items() if k.upper() not in PARENT_SESSION_VARS}
 
 
 def check_harness(harness):
@@ -55,7 +65,7 @@ def main():
 
     token, sock = secrets.token_urlsafe(32), bind_socket()
     port = sock.getsockname()[1]
-    console = Console(["cmd", "/c", claude], cwd=args.harness)
+    console = Console(["cmd", "/c", claude], cwd=args.harness, env=console_env(os.environ))
     console.start()
     url = f"http://127.0.0.1:{port}/?t={token}"
     print(f"mah-console: {url}", flush=True)

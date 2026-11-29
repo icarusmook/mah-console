@@ -7,7 +7,7 @@ import urllib.request
 
 import pytest
 
-from mah_console.__main__ import bind_socket, check_harness, ensure_machine, make_server
+from mah_console.__main__ import bind_socket, check_harness, console_env, ensure_machine, make_server
 from mah_console.server import create_app
 
 
@@ -56,3 +56,9 @@ def test_binds_loopback_only():
     finally:
         server.should_exit = True
         t.join(5)
+
+
+def test_console_env_drops_parent_session_markers():
+    env = console_env({"PATH": "x", "CLAUDE_JOB_DIR": "j", "CLAUDECODE": "1", "Claude_Pid": "9",
+                       "CLAUDE_CODE_USE_BEDROCK": "1"})
+    assert env == {"PATH": "x", "CLAUDE_CODE_USE_BEDROCK": "1"}

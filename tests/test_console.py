@@ -1,4 +1,5 @@
 # pywinpty 콘솔 세션(시작·쓰기·크기·버퍼·종료·재시작) 회귀 테스트. claude 대신 cmd로 시험한다.
+import os
 import time
 
 from mah_console.console import BUFFER_LIMIT, Console
@@ -45,3 +46,9 @@ def test_buffer_is_capped():
     c._append(b"x" * (BUFFER_LIMIT + 10))
     c._append(b"tail")
     assert len(c.buffer()) == BUFFER_LIMIT and c.buffer().endswith(b"tail")
+
+
+def test_env_is_passed():
+    c = Console(["cmd", "/c", "echo [%MAHX%]"], cwd=".", env={**os.environ, "MAHX": "ok"})
+    c.start()
+    assert wait_for(lambda: b"[ok]" in c.buffer())

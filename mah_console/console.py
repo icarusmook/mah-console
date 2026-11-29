@@ -7,8 +7,8 @@ BUFFER_LIMIT = 256 * 1024  # 다시 접속했을 때 보여 줄 최근 출력(�
 
 
 class Console:
-    def __init__(self, argv, cwd, on_exit=None):
-        self.argv, self.cwd, self.on_exit = argv, cwd, on_exit
+    def __init__(self, argv, cwd, on_exit=None, env=None):
+        self.argv, self.cwd, self.on_exit, self.env = argv, cwd, on_exit, env
         self.listener = None  # 출력 바이트를 받는 함수(리더 스레드에서 호출). 연결이 없으면 None
         self._buf = bytearray()
         self._lock = threading.Lock()
@@ -25,7 +25,7 @@ class Console:
 
     def start(self, cols=80, rows=24):
         self.exit_code = None
-        self._proc = PtyProcess.spawn(self.argv, cwd=self.cwd, dimensions=(rows, cols))
+        self._proc = PtyProcess.spawn(self.argv, cwd=self.cwd, env=self.env, dimensions=(rows, cols))
         threading.Thread(target=self._read, args=(self._proc,), daemon=True).start()
 
     def restart(self):
