@@ -93,3 +93,25 @@ def test_scheduler_failure_is_ignored(tmp_path):
         raise OSError("bash 없음")
     auto.next_task = boom
     assert auto.tick() is None and auto.last_error == "bash 없음"
+
+
+def test_stale_mark_reclaimed_by_only_one(tmp_path):
+    # 레드팀 r3 #4: 오래된 표식을 여러 콘솔이 동시에 회수해도 하나만 예약한다
+    import threading
+    from mah_console.autostart import release, reserve
+    d = tmp_path / "job"; d.mkdir()
+    (d / ".autostart").write_text("old", encoding="utf-8")
+    os.utime(d / ".autostart", (1, 1))
+    got, go = [], threading.Barrier(5)
+
+    def one():
+        go.wait()
+        got.append(reserve(d))
+    ts = [threading.Thread(target=one) for _ in range(5)]
+    [t.start() for t in ts]; [t.join(10) for t in ts]
+    mine = [t for t in got if t]
+    assert len(mine) == 1
+    release(d, "someone-else")                       # 남의 표식은 지우지 않는다
+    assert (d / ".autostart").read_text(encoding="utf-8") == mine[0]
+    release(d, mine[0])
+    assert not (d / ".autostart").exists()
