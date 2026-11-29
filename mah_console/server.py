@@ -1,8 +1,12 @@
 # Starlette 앱: 모든 요청에 Host·쿠키 토큰을, WebSocket에 Origin을 확인하고 라우트를 붙인다.
+import asyncio
 import hmac
+import json
 
 from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse, RedirectResponse
+from starlette.routing import WebSocketRoute
+from starlette.websockets import WebSocketDisconnect
 
 COOKIE = "mah_console"
 
@@ -43,6 +47,55 @@ def _cookie(header, name):
         if k == name:
             return v
     return ""
+
+
+def console_route(console):
+    """/ws/console: 연결은 하나만 둔다. 새 연결이 오면 이전 연결을 닫고, 버퍼부터 보낸 뒤 실시간 출력을 잇는다."""
+    current = {"ws": None, "push": None}
+    replaced = object()  # 이전 연결에 보내는 신호: 자기 루프에서 스스로 닫는다
+
+    async def endpoint(ws):
+        await ws.accept()
+        loop, q = asyncio.get_running_loop(), asyncio.Queue()
+        push = lambda item: loop.call_soon_threadsafe(q.put_nowait, item)
+        if current["push"] is not None:
+            current["push"](replaced)
+        current.update(ws=ws, push=push)
+        console.on_exit = lambda code: push({"type": "exit", "code": code})
+        await ws.send_bytes(console.attach(push))
+        if not console.alive and console.exit_code is not None:
+            push({"type": "exit", "code": console.exit_code})
+
+        async def sender():
+            while True:
+                item = await q.get()
+                if item is replaced:
+                    return await ws.close(4000)
+                await (ws.send_text(json.dumps(item)) if isinstance(item, dict) else ws.send_bytes(item))
+
+        task = asyncio.create_task(sender())
+        try:
+            while True:
+                m = await ws.receive()
+                if m["type"] == "websocket.disconnect":
+                    break
+                if m.get("bytes"):
+                    console.write(m["bytes"].decode("utf-8", "replace"))
+                elif m.get("text"):
+                    ctl = json.loads(m["text"])
+                    if ctl.get("type") == "resize":
+                        console.resize(int(ctl["cols"]), int(ctl["rows"]))
+                    elif ctl.get("type") == "restart":
+                        await asyncio.to_thread(console.restart)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            task.cancel()
+            if current["ws"] is ws:
+                current.update(ws=None, push=None)
+                console.attach(None)
+
+    return WebSocketRoute("/ws/console", endpoint)
 
 
 def create_app(token, port, routes=()):

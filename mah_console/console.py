@@ -50,10 +50,18 @@ class Console:
         with self._lock:
             return bytes(self._buf)
 
-    def _append(self, data):
+    def attach(self, listener):
+        """출력 수신자를 바꾸고 그 순간까지의 버퍼를 돌려준다(사이에 낀 출력이 빠지거나 겹치지 않게 한 잠금 안에서)."""
         with self._lock:
+            self.listener = listener
+            return bytes(self._buf)
+
+    def _append(self, data):
+        with self._lock:  # 버퍼 추가와 전달을 attach와 같은 잠금 안에서
             self._buf += data
             del self._buf[:-BUFFER_LIMIT]
+            if self.listener:
+                self.listener(data)
 
     def _read(self, proc):
         while True:
@@ -62,8 +70,6 @@ class Console:
             except EOFError:
                 break
             self._append(data)
-            if self.listener:
-                self.listener(data)
         proc.wait()
         if proc is not self._proc:  # 재시작으로 교체된 이전 프로세스의 종료는 알리지 않는다
             return
