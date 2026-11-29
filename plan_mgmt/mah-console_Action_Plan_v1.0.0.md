@@ -3,7 +3,7 @@
 - 문서 상태: 활성
 - 버전: 1.0.0
 - 작성일: 2026-11-28
-- 근거 문서: `mah-console_Building_Plan_v1.0.0.md` (승인 2026-11-28)
+- 근거 문서: `mah-console_Building_Plan_v1.0.1.md` (승인 2026-11-28, 1.0.1 문구 수정 2026-11-29)
 - 짝 문서: `D:\AI\multiagent-harness\plan_mgmt\MAH_Action_Plan_v1.0.0.md`
 
 ## 사용 방법
@@ -27,18 +27,18 @@
 - [ ] 서버 상주 방식을 정한다. 트레이에 늘 띄울지, 필요할 때만 띄울지(사용자 결정).
 - [ ] `README.md`: 목적, 실행 방법, 하네스 경로 설정.
 
-## P0 — 서버 골격, 보안, 콘솔 1개, 사용량 막대 (Lv2: `p0-console`)
+## P0 — 서버 골격, 보안, 콘솔 1개, 사용량 막대 (Lv2: [`p0-console`](Lv2_Docs/p0-console/mah-console_P0_콘솔_Action_Plan_History_v1.0.0.md))
 
 하네스 전제: 없음.
 
-- [ ] Lv2 초안 작성·승인. 서버 라이브러리(WebSocket 지원)와 xterm.js 버전을 정한다.
+- [x] Lv2 초안 작성·승인. 서버 라이브러리(WebSocket 지원)와 xterm.js 버전을 정한다. (2026-11-29, Starlette·uvicorn·pywinpty·xterm.js 6.0.0)
 - [ ] 서버를 `127.0.0.1`에만 바인딩한다. 검증: 다른 주소로 접속하면 연결이 거부된다.
 - [ ] 실행할 때마다 임의 토큰을 만들어 접속에 요구한다. 검증: 토큰 없는 요청과 WebSocket 연결이 거부된다.
 - [ ] Origin 검사. 검증: 다른 Origin의 WebSocket 연결이 거부된다.
 - [ ] `pywinpty`로 하네스 폴더에서 `claude`를 띄우고 WebSocket으로 중계한다. 검증: 화면에서 Claude Code가 뜨고, 입력·출력·창 크기 조절이 동작한다.
 - [ ] 콘솔 세션이 끝나거나 죽으면 화면에 표시하고 재시작 버튼을 준다.
-- [ ] 사용량 막대: `usage.json`을 읽어 목업의 형식으로 표시한다(상태 문구, 막대 안 `5h:17%`, 막대 아래 가운데 리셋 시각과 남은 시간). 정보가 10분을 넘으면 `⚠ n분 전 · 판단 보류`로 표시한다. Gemini는 "미수집"이다.
-- [ ] 사용량 계산 로직은 TresorHeaven `src/resource-state.ts`의 `UsageWindow` 해석과 같은 결과를 내는지 같은 입력으로 비교 테스트한다.
+- [ ] 사용량 막대: `usage.json`을 읽어 목업의 형식으로 표시한다(상태 문구 여유·중지, 막대 안 `5h:17%`, 막대 아래 가운데 리셋 시각과 남은 시간). 정보가 10분을 넘으면 `⚠ n분 전 · 판단 보류`로 표시한다. Gemini는 "미수집"이다.
+- [ ] 사용량 판정은 하네스 `route_by_usage.py`의 `resource_gate()`를 불러 쓰고, 같은 입력으로 게이트 판정과 화면의 중지 여부가 같은지 테스트한다. (P0-D7: TresorHeaven `resource-state.ts` 비교에서 변경 — 하네스 게이트가 실제 판정 기준)
 - [ ] 레이아웃: 왼쪽 메뉴, 가운데 화면, 오른쪽 콘솔, 경계선 끌기, 좁은 화면에서 콘솔을 아래로, 다크·라이트 테마.
 - [ ] 처음 실행할 때 하네스 `_local/machine.json`이 없으면 laptop 프로필로 만든다. 하네스 0단계 전에는 이 항목을 건너뛴다.
 
