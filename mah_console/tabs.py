@@ -49,7 +49,9 @@ class Tabs:
     def get(self, tid):
         if not any(t["id"] == tid for t in self.tabs):
             return None
-        return self.consoles.setdefault(tid, self.make(None))
+        if tid not in self.consoles:
+            self.consoles[tid] = self.make(None)
+        return self.consoles[tid]
 
     def running(self):
         return sum(1 for tid in self.consoles if self._alive(tid))

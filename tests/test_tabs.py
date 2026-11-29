@@ -77,3 +77,8 @@ def test_broken_state_file_falls_back_to_initial(tmp_path):
     (tmp_path / "tabs.json").write_text("{not json", encoding="utf-8")
     tabs, _ = make(tmp_path)
     assert [t["project"] for t in tabs.list()] == ["a", "b"]
+
+
+def test_get_creates_console_once(tmp_path):
+    tabs, made = make(tmp_path)
+    assert tabs.get("t1") is tabs.get("t1") and len(made) == 1
