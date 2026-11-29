@@ -1,4 +1,4 @@
-<!-- mah-console 화면: 사용량 막대, 프로젝트 탭, 작업 보드(P1), 오른쪽 탭별 오케스트레이터 콘솔 -->
+<!-- mah-console 화면: 사용량 막대, 프로젝트 탭, 작업 보드(P1)·파라미터(P2), 오른쪽 탭별 오케스트레이터 콘솔 -->
 <!doctype html>
 <html lang="ko">
 <head>
@@ -21,18 +21,30 @@
 <main>
   <nav>
     <button disabled title="검토 대기함 (P3)">📥</button>
-    <button class="on" title="작업 보드">🗂️</button>
+    <button class="on" data-view="vboard" title="작업 보드">🗂️</button>
     <button disabled title="역할 배정 (P2)">🧩</button>
-    <button disabled title="파라미터 (P2)">🎚️</button>
+    <button data-view="vparams" title="파라미터">🎚️</button>
     <button disabled title="자동 처리 (P3)">🧾</button>
   </nav>
   <section id="left">
+   <div id="vboard">
     <h2>🗂️ 작업 보드 <span class="scope" id="scope"></span> <span class="badge" id="bstamp"></span></h2>
     <div id="warnings"></div>
     <div class="kanban" id="kanban"></div>
     <p class="note">읽기 전용 — 상태 변경은 오케스트레이터가 log 기준으로 한다. 카드를 누르면 task.md·log.md 원문.</p>
     <div id="detail" hidden><div class="dhead"><b id="dname"></b><button class="btn" id="dclose">닫기</button></div>
       <h4>task.md</h4><pre id="dtask"></pre><h4>log.md (최근 40줄)</h4><pre id="dlog"></pre></div>
+   </div>
+   <div id="vparams" hidden>
+    <h2>🎚️ 파라미터 <span class="badge">전역 · 하네스 _local/overrides.json</span></h2>
+    <div class="presets">프리셋 <span id="presets"></span> <span class="note">폼만 바꾼다 — 저장은 아래에서</span></div>
+    <div id="prows"></div>
+    <div class="prow off"><label>교차 리뷰 최대 횟수</label><span class="note">하네스 6단계(게이트 강제) 이후</span></div>
+    <h4>저장 전 변경</h4>
+    <div id="pdiff"></div>
+    <div class="pact"><button class="btn primary" id="psave" disabled>저장</button> <button class="btn" id="preload">다시 불러오기</button> <span id="pmsg"></span></div>
+    <p class="note">하네스가 판정한다 — 거부되면 파일은 원래대로 돌아간다. 워커 설정은 다음 호출부터, 동시 실행 한도는 다음 탭 시작부터 적용된다(이미 돌고 있는 콘솔은 끄지 않는다). 벤더 선호 전환 차이는 프리셋이 바꾸지 않는다.</p>
+   </div>
   </section>
   <div id="split" title="끌어서 폭 조절"></div>
   <section id="console">

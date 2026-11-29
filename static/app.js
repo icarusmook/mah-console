@@ -1,4 +1,4 @@
-// mah-console 화면 동작: 사용량 막대, 프로젝트 탭(탭마다 오케스트레이터 콘솔), 작업 보드 5초 갱신, PowerShell, 예약 시작 토글, 콘솔 숨기기, 경계선, 테마.
+// mah-console 화면 동작: 사용량 막대, 프로젝트 탭(탭마다 오케스트레이터 콘솔), 작업 보드 5초 갱신, 파라미터(P2), PowerShell, 예약 시작 토글, 콘솔 숨기기, 경계선, 테마.
 const COLORS = {Claude: "var(--claude)", Codex: "var(--codex)", Gemini: "var(--gemini)"};
 const $ = (id) => document.getElementById(id);
 
@@ -304,3 +304,66 @@ loadUsage();
 setInterval(loadUsage, 30000);
 loadTabs();
 setInterval(() => { loadTabs(); loadBoard(); }, 5000);
+
+// 왼쪽 화면 전환(보드 ↔ 파라미터). 탭은 보드만 바꾸고, 파라미터는 전역이다
+document.querySelectorAll("nav [data-view]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("nav [data-view]").forEach((x) => x.classList.toggle("on", x === b));
+  for (const v of ["vboard", "vparams"]) $(v).hidden = v !== b.dataset.view;
+  if (b.dataset.view === "vparams") loadParams();
+});
+
+// 파라미터: 폼 값(form)과 저장된 값(p.items[].value)의 차이를 diff로 보여 주고, 저장은 하네스 판정에 맡긴다
+let p = null, form = {};
+function pmsg(text, cls) { const m = $("pmsg"); m.textContent = text; m.className = cls || ""; }
+async function loadParams() {
+  const r = await fetch("/api/params");
+  const d = await r.json();
+  if (!r.ok) return pmsg("⚠ " + (d.error || r.status), "bad");
+  p = d;
+  form = Object.fromEntries(p.items.map((i) => [i.key, i.value]));
+  $("presets").replaceChildren(...Object.keys(p.presets).map((name) => {
+    const b = el("button", "btn", name);
+    b.onclick = () => { Object.assign(form, p.presets[name]); renderParams(); };
+    return b;
+  }));
+  renderParams();
+}
+function renderParams() {
+  $("prows").replaceChildren(...p.items.map((i) => {
+    const row = el("div", "prow" + (form[i.key] !== i.value ? " changed" : ""));
+    const range = Object.assign(el("input"), {type: "range", min: i.min, max: i.max, value: form[i.key]});
+    const num = Object.assign(el("input"), {type: "number", min: i.min, max: i.max, value: form[i.key]});
+    const set = (v) => { form[i.key] = v; renderParams(); };
+    range.onchange = () => set(Number(range.value));
+    range.oninput = () => { num.value = range.value; };
+    num.onchange = () => set(Number(num.value));
+    const reset = el("button", "btn", "기본값");
+    reset.disabled = form[i.key] === i.base;
+    reset.onclick = () => set(i.base);
+    row.append(el("label", "", `${i.name} (${i.unit})`), range, num, reset);
+    row.title = `${i.key} · ${i.min}~${i.max} · 기본 ${i.base}`;
+    return row;
+  }));
+  const changed = p.items.filter((i) => form[i.key] !== i.value);
+  $("psave").disabled = !changed.length;
+  if (!changed.length) return $("pdiff").replaceChildren(el("p", "note", "바뀐 것 없음"));
+  const t = el("table");
+  t.append(...[["항목", "지금", "바꿀 값", "기본값"], ...changed.map((i) => [i.name, i.value, form[i.key], i.base])]
+    .map((cells, n) => { const tr = el("tr"); tr.append(...cells.map((c) => el(n ? "td" : "th", "", String(c)))); return tr; }));
+  $("pdiff").replaceChildren(t);
+}
+$("psave").onclick = async () => {
+  const values = Object.fromEntries(p.items.filter((i) => form[i.key] !== i.value).map((i) => [i.key, form[i.key]]));
+  $("psave").disabled = true;
+  pmsg("하네스 검증 중…");
+  const r = await fetch("/api/params", {method: "POST", headers: {"content-type": "application/json"},
+    body: JSON.stringify({values, base_hash: p.hash})});
+  const d = await r.json();
+  if (!r.ok) { renderParams(); return pmsg("⚠ " + (d.error || r.status), "bad"); }
+  p = d;
+  form = Object.fromEntries(p.items.map((i) => [i.key, i.value]));
+  renderParams();
+  pmsg("✅ 저장됨 " + new Date().toLocaleTimeString("ko-KR"), "ok");
+  loadTabs();
+};
+$("preload").onclick = () => { pmsg(""); loadParams(); };
