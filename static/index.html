@@ -13,6 +13,7 @@
   <h1>🎛️ mah-console</h1>
   <div class="usage" id="usage"></div>
   <span class="badge" id="updated">—</span>
+  <button class="btn" id="ctoggle" title="콘솔 보이기·숨기기 (세션은 계속 돈다)">🖥️</button>
   <button class="btn" id="theme" title="테마 전환">🌓</button>
 </div>
 <main>
@@ -26,9 +27,14 @@
   <section id="left"><p class="muted">P1 이후 화면이 들어올 자리입니다.</p></section>
   <div id="split" title="끌어서 폭 조절"></div>
   <section id="console">
-    <div class="bar2">🖥️ 오케스트레이터 <span class="badge" id="cstate">연결 중</span><span style="flex:1"></span><button class="btn" id="restart">재시작</button></div>
+    <div class="bar2">
+      <button class="ctab on" data-s="claude">🖥️ 오케스트레이터</button><button class="ctab" data-s="pwsh">⌨️ PowerShell</button>
+      <span class="badge" id="cstate">연결 중</span><span style="flex:1"></span>
+      <button class="btn" id="restart">재시작</button><button class="btn" id="hide" title="콘솔 숨기기 (세션은 계속 돈다)">✕</button>
+    </div>
     <div id="ended" hidden>세션 종료(코드 <b id="code"></b>) · <button class="btn primary" id="restart2">재시작</button></div>
-    <div id="term"></div>
+    <div class="term" id="term-claude"></div>
+    <div class="term" id="term-pwsh" hidden></div>
   </section>
 </main>
 <script src="/static/vendor/xterm/xterm.js"></script>

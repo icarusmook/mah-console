@@ -37,5 +37,9 @@ nav button:disabled{opacity:.35;cursor:default}
 #console{width:40%;min-width:280px;background:var(--term-bg);color:var(--term-text);display:flex;flex-direction:column}
 #console .bar2{padding:6px 12px;background:#1a1d26;font-size:12px;display:flex;gap:8px;align-items:center}
 #ended{padding:6px 12px;background:#3b1d1d;font-size:12px}
-#term{flex:1;min-height:0;padding:4px 0 0 6px}
+.term{flex:1;min-height:0;padding:4px 0 0 6px}
+.term[hidden]{display:none}
+.ctab{border:0;background:none;color:var(--term-text);opacity:.55;font-size:12px;padding:2px 6px;border-radius:5px;cursor:pointer}
+.ctab.on{opacity:1;background:#2a2f3a}
+body.noconsole #console,body.noconsole #split{display:none}
 @media (max-width:760px){main{flex-direction:column}#left{min-width:0}#console{width:auto;height:45vh}#split{display:none}nav{flex-direction:row;width:auto;height:52px;padding:4px}}

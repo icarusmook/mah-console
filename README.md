@@ -16,6 +16,7 @@ python -m venv .venv
 - 하네스 경로: `--harness <경로>` → 환경 변수 `MAH_HARNESS` → 기본 `D:\AI\multiagent-harness`.
 - 하네스 `_local/machine.json`이 없으면 laptop 프로필로 한 번 만든다.
 - 브라우저를 닫아도 콘솔의 `claude`는 계속 돈다. 서버를 끄면 함께 끝난다.
+- 콘솔 머리의 탭으로 오케스트레이터와 PowerShell을 오간다(둘 다 화면 내용 유지). ✕·🖥️는 콘솔을 숨기거나 보이게 할 뿐 세션을 끄지 않는다.
 
 ## 보안
 
