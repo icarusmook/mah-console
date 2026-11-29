@@ -1,4 +1,6 @@
 # 접속 보안(토큰·쿠키·Host·Origin) 회귀 테스트.
+from pathlib import Path
+
 import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -87,7 +89,10 @@ def test_ws_ok():
 def test_built_app_serves_page_usage_and_static_only_when_authed():
     from mah_console.console import Console
     from mah_console.server import build_app
-    c = TestClient(build_app(r"D:\AI\multiagent-harness", TOKEN, 8000, {"claude": Console(["cmd"], cwd=".")}), base_url=ORIGIN)
+    from mah_console.tabs import Tabs
+    import tempfile
+    tabs = Tabs(Path(tempfile.mkdtemp()) / "tabs.json", lambda prompt=None: Console(["cmd"], cwd="."), lambda: 1, lambda: [])
+    c = TestClient(build_app(r"D:\AI\multiagent-harness", TOKEN, 8000, tabs, Console(["cmd"], cwd=".")), base_url=ORIGIN)
     for path in ("/", "/api/usage", "/static/app.js", "/static/vendor/xterm/xterm.js"):
         assert c.get(path).status_code == 401, path
     c.cookies.set(COOKIE, TOKEN)

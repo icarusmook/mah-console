@@ -1,0 +1,94 @@
+# 탭·보드·작업 원문 API와 탭별 콘솔 WebSocket(P1-D2·D4·D5·D8·D9) 회귀 테스트.
+import json
+
+import pytest
+from starlette.testclient import TestClient
+
+from mah_console.console import Console
+from mah_console.server import COOKIE, build_app
+from mah_console.tabs import Tabs
+from tests.test_ws_console import read_until
+
+TOKEN = "t" * 43
+ORIGIN = "http://127.0.0.1:8000"
+HDR = {"host": "127.0.0.1:8000", "origin": ORIGIN}
+
+
+@pytest.fixture
+def env(tmp_path):
+    h = tmp_path / "harness"
+    (h / "tasks" / "job").mkdir(parents=True)
+    (h / "tasks" / "job" / "task.md").write_text("status: in_progress\nproject: a\n", encoding="utf-8")
+    (h / "tasks" / "job" / "log.md").write_text("[2026-11-29 09:00] [DECISION] 시작\n", encoding="utf-8")
+    limit = {"n": 1}
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: Console(["cmd"], cwd="."), lambda: limit["n"], lambda: ["a", "b"])
+    c = TestClient(build_app(h, TOKEN, 8000, tabs, Console(["cmd"], cwd=".")), base_url=ORIGIN)
+    c.cookies.set(COOKIE, TOKEN)
+    yield c, tabs, limit
+    tabs.stop_all()
+
+
+def test_new_routes_need_auth(env):
+    c, _, _ = env
+    bare = TestClient(c.app, base_url=ORIGIN)
+    for path in ("/api/tabs", "/api/board?project=a", "/api/task/job"):
+        assert bare.get(path).status_code == 401, path
+
+
+def test_tabs_list_add_close(env):
+    c, tabs, _ = env
+    got = c.get("/api/tabs").json()
+    assert [(t["id"], t["project"], t["progress"]) for t in got["tabs"]] == [("t1", "a", 1), ("t2", "b", 0)]
+    assert got["running"] == 0 and got["limit"] == 1 and got["autostart"] is None
+    assert c.post("/api/tabs", json={"project": "새 것"}).json() == {"id": "t3"}
+    for bad in ({}, {"project": ""}, {"project": "x" * 61}, {"project": 3}):
+        assert c.post("/api/tabs", json=bad).status_code == 400
+    assert c.delete("/api/tabs/t3").status_code == 200
+    assert [t["id"] for t in c.get("/api/tabs").json()["tabs"]] == ["t1", "t2"]
+
+
+def test_board_etag_and_task_text(env):
+    c, _, _ = env
+    r = c.get("/api/board?project=a")
+    assert [x["name"] for x in r.json()["columns"]["progress"]] == ["job"]
+    assert c.get("/api/board?project=a", headers={"if-none-match": r.headers["etag"]}).status_code == 304
+    assert c.get("/api/task/job").json()["log"].startswith("[2026-11-29 09:00]")
+    assert c.get("/api/task/..").status_code == 404 and c.get("/api/task/nope").status_code == 404
+
+
+def test_tab_console_waits_for_start_and_respects_limit(env):
+    c, tabs, limit = env
+    with c.websocket_connect("/ws/console/tab/t1", headers=HDR) as ws:
+        ws.receive_bytes()                                             # 빈 버퍼
+        assert json.loads(ws.receive_text()) == {"type": "idle", "running": 0, "limit": 1}
+        ws.send_text(json.dumps({"type": "start"}))
+        assert json.loads(ws.receive_text()) == {"type": "started"}
+        ws.send_bytes(b"echo tab-one\r")
+        read_until(ws, b"tab-one")
+    with c.websocket_connect("/ws/console/tab/t2", headers=HDR) as ws:
+        ws.receive_bytes()
+        assert json.loads(ws.receive_text())["type"] == "idle"
+        ws.send_text(json.dumps({"type": "start"}))                    # 한도 1이 참 → 거부
+        assert json.loads(ws.receive_text()) == {"type": "idle", "running": 1, "limit": 1}
+        ws.send_text(json.dumps({"type": "start", "force": True}))     # [그래도 시작]
+        assert json.loads(ws.receive_text()) == {"type": "started"}
+    assert tabs.running() == 2
+
+
+def test_unknown_tab_ws_is_closed(env):
+    c, _, _ = env
+    from starlette.websockets import WebSocketDisconnect
+    with pytest.raises(WebSocketDisconnect):
+        with c.websocket_connect("/ws/console/tab/t99", headers=HDR) as ws:
+            ws.receive_bytes()
+
+
+def test_autostart_toggle(env):
+    c, _, _ = env
+
+    class Auto:
+        enabled, last_error = True, None
+    c.app.app.state.auto = auto = Auto()
+    assert c.get("/api/tabs").json()["autostart"] is True
+    c.post("/api/autostart", json={"enabled": False})
+    assert auto.enabled is False and c.get("/api/tabs").json()["autostart"] is False

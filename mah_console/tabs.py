@@ -11,6 +11,7 @@ class Tabs:
         self.file, self.make, self.limit = Path(state_file), make_console, limit
         self.lock = threading.Lock()
         self.consoles, self.next = {}, 1
+        self.on_replace = None  # 탭 콘솔이 새 프로세스로 바뀌면 부른다(server: 연결 중인 화면을 다시 붙게)
         try:
             self.tabs = [{"id": t["id"], "project": t["project"]}
                          for t in json.loads(self.file.read_text(encoding="utf-8"))]
@@ -65,10 +66,13 @@ class Tabs:
                 return True
             if not force and self.running() >= self.limit():
                 return False
-            if prompt is not None or self.consoles[tid].pid is not None:
+            replaced = prompt is not None or self.consoles[tid].pid is not None
+            if replaced:
                 self.consoles[tid] = self.make(prompt)  # 예약 시작 문장은 새 프로세스의 인자로만 넘긴다
             self.consoles[tid].start()
-            return True
+        if replaced and self.on_replace:
+            self.on_replace(tid)
+        return True
 
     def close(self, tid):
         with self.lock:
