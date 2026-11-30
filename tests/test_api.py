@@ -121,7 +121,7 @@ def test_params_api(tmp_path):
 
 class FakeAdopter:
     def __init__(self):
-        self.asked = []
+        self.asked, self.auto = [], False
 
     def list(self):
         return [{"pid": 10, "cwd": "D:\p", "status": "idle", "project": "p", "tasks": [], "workers": [], "waiting": False}]
@@ -145,3 +145,16 @@ def test_sessions_api_lists_and_adopts(tmp_path):
     assert c.post("/api/sessions/10/adopt").json()["state"] == "waiting"
     assert c.post("/api/sessions/x/adopt").status_code == 400
     assert ad.asked == [10]
+
+
+def test_sessions_auto_switch(tmp_path):
+    h = tmp_path / "harness"
+    (h / "tasks").mkdir(parents=True)
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: Console(["cmd"], cwd="."), lambda: 1, lambda: [])
+    ad = FakeAdopter()
+    c = TestClient(build_app(h, TOKEN, 8000, tabs, Console(["cmd"], cwd="."), adopter=ad), base_url=ORIGIN)
+    c.headers.update({HEADER: TOKEN, "origin": ORIGIN})
+    assert c.get("/api/sessions").json()["auto"] is False
+    assert c.post("/api/sessions/auto", json={"enabled": True}).json() == {"enabled": True}
+    assert ad.auto is True
+    assert c.post("/api/sessions/auto", json={"enabled": "yes"}).status_code == 400

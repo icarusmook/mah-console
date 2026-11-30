@@ -125,6 +125,11 @@ class Adopter:
         self.tabs, self.tasks, self.procs, self.started, self.killer = tabs, tasks, procs, started, killer
         self.folder, self.wait, self.projects, self.settle = folder, wait, projects, settle
         self.pending, self.results, self.lock = set(), {}, threading.Lock()
+        self.auto = False  # SE-D5: mah 세션만 쉬면 자동으로 가져온다(기본 끔, 서버를 다시 켜면 끔)
+
+    def is_mah(self, s):
+        """하네스 폴더 안에서 돌거나 하네스 작업을 잡은 세션. 관계없는 터미널은 자동으로 닫지 않는다."""
+        return Path(s["cwd"]).is_relative_to(Path(self.tasks).parent) or bool(owned(self.tasks, s["pid"]))
 
     def gui_pids(self):
         return {c.pid for c in list(self.tabs.consoles.values()) if c.pid}
@@ -138,6 +143,7 @@ class Adopter:
             s["tasks"] = [n for n, _ in owned(self.tasks, s["pid"])]
             s["project"] = project_of(s, self.tasks)
             s["waiting"] = s["pid"] in self.pending
+            s["mah"] = self.is_mah(s)
             s.pop("session")  # 세션 ID는 화면·API로 내지 않는다(SE-D2)
         return rows
 
@@ -148,6 +154,12 @@ class Adopter:
         return r
 
     def tick(self):
+        if self.auto:
+            procs = self.procs()
+            if procs is not None:
+                mah = {s["pid"] for s in external(self.gui_pids(), procs, self.started, self.folder) if self.is_mah(s)}
+                with self.lock:
+                    self.pending |= mah - set(self.results)  # 한 번 처리한 PID는 다시 시도하지 않는다
         for pid in list(self.pending):
             r = self._try(pid)
             if r["state"] != "waiting":

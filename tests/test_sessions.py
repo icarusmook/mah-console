@@ -126,3 +126,25 @@ def test_verify_sees_new_record_with_same_session(tmp_path):
     assert ad._verify("t1", "s10", "x", 10) is True
     tabs.consoles["t1"] = type("C", (), {"alive": False})()
     assert ad._verify("t1", "s10", "x", 10) is False      # 기록이 생겨도 콘솔이 바로 끝났으면 실패(SE-A5 실측)
+
+
+def test_auto_adopts_only_mah_sessions(tmp_path):
+    # SE-D5: 스위치를 켜면 하네스 폴더 안 세션·하네스 작업을 잡은 세션만 쉬는 순간 가져온다
+    sess, harness = tmp_path / "s", tmp_path / "h"
+    sess.mkdir(); (harness / "tasks/a").mkdir(parents=True)
+    write(sess, 10, cwd=str(harness))                       # 하네스 폴더 안
+    write(sess, 11, cwd=str(tmp_path / "other"))            # 하네스 작업을 잡음
+    write(sess, 12, cwd=str(tmp_path / "other"))            # 관계없는 세션
+    (harness / "tasks/a/task.md").write_text("status: in_progress\nproject: x\n", encoding="utf-8")
+    (harness / "tasks/a/.owner").write_text(json.dumps({"pid": 11}), encoding="utf-8")
+    killed = []
+    ad = Adopter(FakeTabs(), harness / "tasks", procs=lambda: {p: (1, CLAUDE) for p in (10, 11, 12)},
+                 started=started, killer=lambda pid: killed.append(pid) or True, folder=sess, wait=0)
+    ad.tick()
+    assert killed == []                                     # 기본 끔
+    assert {r["pid"]: r["mah"] for r in ad.list()} == {10: True, 11: True, 12: False}
+    ad.auto = True
+    ad.tick()
+    assert sorted(killed) == [10, 11]
+    ad.tick()
+    assert sorted(killed) == [10, 11]                       # 한 번 처리한 PID는 다시 하지 않는다

@@ -177,10 +177,20 @@ function renderExt() {
     };
     const m = el("span", "m", [s.cwd, ST[s.status] || s.status, s.tasks.length ? "작업 " + s.tasks.join(", ") : "",
       s.workers.length ? "워커 " + s.workers.join(", ") : ""].filter(Boolean).join(" · "));
-    r.append(el("span", "", `PID ${s.pid} · ${s.project}`), m, b);
+    r.append(el("span", "", `${s.mah ? "🧩 " : ""}PID ${s.pid} · ${s.project}`), m, b);
     if (extMsg[s.pid]) r.append(el("span", "msg" + (extMsg[s.pid].startsWith("⚠") ? " bad" : ""), extMsg[s.pid]));
     return r;
   });
+  const sw = el("button", "btn" + (extData.auto ? " primary" : ""), extData.auto ? "🔁 mah 세션 자동 가져오기 켬" : "🔁 mah 세션 자동 가져오기 끔");
+  sw.title = "하네스 폴더에서 돌거나 하네스 작업을 잡은 세션만, 쉬는 순간 자동으로 가져온다(다른 세션은 그대로)";
+  sw.onclick = async () => {
+    await api("/api/sessions/auto", {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({enabled: !extData.auto})});
+    loadSessions();
+  };
+  const top = el("div", "row");
+  top.append(sw);
+  rows.unshift(top);
   if (extData.error) rows.push(el("div", "msg bad", "⚠ " + extData.error));
   box.replaceChildren(...rows);
 }

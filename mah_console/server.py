@@ -222,7 +222,8 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         if adopter is None:
             return JSONResponse({"sessions": [], "error": "가져오기 꺼짐"})
         rows = await asyncio.to_thread(adopter.list)
-        return JSONResponse({"sessions": rows or [], "error": None if rows is not None else "프로세스 목록을 읽을 수 없음"})
+        return JSONResponse({"sessions": rows or [], "auto": adopter.auto,
+                             "error": None if rows is not None else "프로세스 목록을 읽을 수 없음"})
 
     async def session_adopt(request):  # SE-D3·D4: 조건이 맞으면 바로, 아니면 쉬는 순간에
         if adopter is None:
@@ -232,6 +233,13 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         except ValueError:
             return JSONResponse({"error": "pid는 정수"}, 400)
         return JSONResponse(await asyncio.to_thread(adopter.request, pid))
+
+    async def session_auto(request):  # SE-D5: mah 세션 자동 가져오기 스위치
+        body = await _json_body(request)
+        if adopter is None or not body or not isinstance(body.get("enabled"), bool):
+            return JSONResponse({"error": "enabled(bool) 필요"}, 400)
+        adopter.auto = body["enabled"]
+        return JSONResponse({"enabled": adopter.auto})
 
     async def tab_ws(ws):
         await tab_handler(ws.path_params["tid"])(ws)
@@ -243,6 +251,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
                             Route("/api/autostart", autostart, methods=["POST"]),
                             Route("/api/params", params_view), Route("/api/params", params_save, methods=["POST"]),
                             Route("/api/sessions", session_list),
+                            Route("/api/sessions/auto", session_auto, methods=["POST"]),
                             Route("/api/sessions/{pid}/adopt", session_adopt, methods=["POST"]),
                             Mount("/static", StaticFiles(directory=STATIC)),
                             WebSocketRoute("/ws/console/pwsh", console_endpoint(lambda: shell)),
