@@ -148,6 +148,42 @@ new ResizeObserver(() => sessions[activeKey()] && sessions[activeKey()].resize()
 
 // 프로젝트 탭: 서버의 탭 목록을 5초마다 읽는다(진행·대기 개수, 콘솔 실행 여부)
 let tabsData = null, adding = false;
+// GUI 밖 터미널의 Claude 세션(SE-D1·D2): 목록과 가져오기. 값은 textContent로만 넣는다
+let extData = {sessions: []}, extOpen = false, extMsg = {};
+const ST = {idle: "쉬는 중", busy: "작업 중", shell: "명령 실행 중"};
+async function loadSessions() {
+  try { extData = await (await api("/api/sessions")).json(); } catch (e) { return; }
+  if (!extData.sessions.length) extOpen = false;
+  if (!adding) renderTabs();
+  renderExt();
+}
+function renderExt() {
+  const box = $("extlist");
+  box.hidden = !extOpen;
+  if (!extOpen) return;
+  const rows = extData.sessions.map((s) => {
+    const r = el("div", "row");
+    const b = el("button", "btn", s.waiting ? "⏳ 쉬면 가져오기" : "GUI로 가져오기");
+    b.disabled = s.waiting;
+    b.title = "원래 터미널의 세션을 끝내고 같은 대화를 이 화면의 탭에서 이어 연다. 작업 중이면 쉬는 순간 자동으로 진행";
+    b.onclick = async () => {
+      b.disabled = true;
+      const res = await (await api(`/api/sessions/${s.pid}/adopt`, {method: "POST"})).json();
+      extMsg[s.pid] = res.state === "adopted" ? (res.verified ? "" : "⚠ 이어 연 세션을 확인하지 못함 — 탭 화면을 확인")
+        : res.state === "waiting" ? `${res.reason} — 쉬면 자동으로 가져온다` : res.state === "gone" ? "세션이 이미 끝남" : "⚠ " + res.error;
+      await loadTabs();
+      if (res.state === "adopted") selectTab(res.tab);
+      loadSessions();
+    };
+    const m = el("span", "m", [s.cwd, ST[s.status] || s.status, s.tasks.length ? "작업 " + s.tasks.join(", ") : "",
+      s.workers.length ? "워커 " + s.workers.join(", ") : ""].filter(Boolean).join(" · "));
+    r.append(el("span", "", `PID ${s.pid} · ${s.project}`), m, b);
+    if (extMsg[s.pid]) r.append(el("span", "msg" + (extMsg[s.pid].startsWith("⚠") ? " bad" : ""), extMsg[s.pid]));
+    return r;
+  });
+  if (extData.error) rows.push(el("div", "msg bad", "⚠ " + extData.error));
+  box.replaceChildren(...rows);
+}
 async function loadTabs() {
   try {
     const r = await api("/api/tabs");
@@ -198,7 +234,14 @@ function renderTabs() {
     add.textContent = "＋ 프로젝트";
     add.onclick = () => { adding = true; renderTabs(); };
   }
-  $("ptabs").replaceChildren(...items, add);
+  const parts = [...items, add];
+  if (extData.sessions.length) {  // SE-D1: GUI 밖 세션이 있을 때만 보인다
+    const ext = el("div", "ptab ext", `🔌 외부 세션 ${extData.sessions.length}`);
+    ext.title = "GUI 밖 터미널에서 돌고 있는 Claude 세션 — 눌러서 목록";
+    ext.onclick = () => { extOpen = !extOpen; renderExt(); };
+    parts.push(ext);
+  }
+  $("ptabs").replaceChildren(...parts);
 }
 
 async function closeTab(t, x) {
@@ -315,7 +358,8 @@ setConsoleVisible(!hidden);
 loadUsage();
 setInterval(loadUsage, 30000);
 loadTabs();
-setInterval(() => { loadTabs(); loadBoard(); }, 5000);
+loadSessions();
+setInterval(() => { loadTabs(); loadBoard(); loadSessions(); }, 5000);
 
 // 왼쪽 화면 전환(보드 ↔ 파라미터). 탭은 보드만 바꾸고, 파라미터는 전역이다
 document.querySelectorAll("nav [data-view]").forEach((b) => b.onclick = () => {
