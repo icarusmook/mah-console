@@ -150,15 +150,23 @@ def test_auto_adopts_only_mah_sessions(tmp_path):
     assert sorted(killed) == [10, 11]                       # 한 번 처리한 PID는 다시 하지 않는다
 
 
-def test_kill_resets_parent_shell_console(monkeypatch):
-    # 강제 종료는 claude가 켠 터미널 모드를 남긴다(실측: 셸에 [I [O 등이 찍힘) → 끝낸 뒤 부모 셸 콘솔을 정리한다
+def test_kill_asks_claude_to_exit_then_forces_and_resets(monkeypatch):
+    # 먼저 Ctrl+C로 정상 종료시킨다(claude가 kitty 키보드 등 터미널 모드를 스스로 끈다, 실측).
+    # 안 끝나면 강제 종료 후 부모 셸 콘솔을 정리하고, 강제 종료도 실패하면 콘솔을 건드리지 않는다
     from mah_console import sessions
-    calls = []
-    monkeypatch.setattr(sessions, "process_table", lambda: {10: (5, CLAUDE)})
-    monkeypatch.setattr(sessions.subprocess, "run", lambda argv, **kw: calls.append(argv) or type("R", (), {"returncode": 0})())
+    calls, alive = [], {"v": False}
+    monkeypatch.setattr(sessions, "process_table", lambda: {10: (5, CLAUDE)} if alive["v"] else {})
     monkeypatch.setattr(sessions, "_console", lambda pid, op: calls.append((pid, op)))
-    assert sessions.kill(10) is True
-    assert calls == [["taskkill", "/PID", "10", "/F"], (5, "reset")]
-    calls.clear()
-    monkeypatch.setattr(sessions.subprocess, "run", lambda argv, **kw: type("R", (), {"returncode": 1})())
-    assert sessions.kill(10) is False and calls == []      # 못 끝냈으면 콘솔도 건드리지 않는다
+    rc = {"v": 0}
+    monkeypatch.setattr(sessions.subprocess, "run", lambda argv, **kw: calls.append(argv) or type("R", (), {"returncode": rc["v"]})())
+    alive["v"] = True
+    monkeypatch.setattr(sessions, "_console", lambda pid, op: calls.append((pid, op)) or alive.update(v=False))
+    assert sessions.kill(10, grace=1) is True
+    assert calls == [(10, "ctrlc")]                         # 정상 종료면 강제 종료·정리 없음
+    calls.clear(); alive["v"] = True
+    monkeypatch.setattr(sessions, "_console", lambda pid, op: calls.append((pid, op)))
+    assert sessions.kill(10, grace=0) is True
+    assert calls == [(10, "ctrlc"), ["taskkill", "/PID", "10", "/F"], (5, "reset")]
+    calls.clear(); rc["v"] = 1
+    assert sessions.kill(10, grace=0) is False
+    assert calls == [(10, "ctrlc"), ["taskkill", "/PID", "10", "/F"]]

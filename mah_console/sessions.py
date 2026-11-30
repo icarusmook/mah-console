@@ -128,8 +128,25 @@ m = wintypes.DWORD()
 k.GetConsoleMode(wintypes.HANDLE(i), ctypes.byref(m))
 if sys.argv[2] == "get":
     print(m.value); sys.exit(0)
+if sys.argv[2] == "ctrlc":  # Ctrl+C 키 입력 3번: 입력 지우기 → "한 번 더" → 종료. 남는 1번은 셸이 받는다(무해)
+    import time
+
+    class KEY(ctypes.Structure):
+        _fields_ = [("down", wintypes.BOOL), ("rep", wintypes.WORD), ("vk", wintypes.WORD), ("scan", wintypes.WORD),
+                    ("ch", wintypes.WCHAR), ("ctrl", wintypes.DWORD)]
+
+    class REC(ctypes.Structure):
+        _fields_ = [("type", wintypes.WORD), ("key", KEY)]
+
+    for _ in range(3):
+        recs = (REC * 2)(REC(1, KEY(1, 1, 0x43, 0x2E, "\x03", 0x8)), REC(1, KEY(0, 1, 0x43, 0x2E, "\x03", 0x8)))
+        k.WriteConsoleInputW(wintypes.HANDLE(i), recs, 2, ctypes.byref(wintypes.DWORD()))
+        time.sleep(0.3)
+    sys.exit(0)
 k.SetConsoleMode(wintypes.HANDLE(i), 0x1E7)  # 셸 기본 입력 모드(실측 487: 줄 입력·에코·삽입·빠른 편집, VT 입력 끔)
-s = "\x1b[?1004l\x1b[?2004l\x1b[?2031l\x1b[?25h"                # 포커스 알림·붙여넣기 표시·테마 알림 끄기, 커서 보이기
+# 포커스·붙여넣기·테마 알림 끄기, 커서 보이기, kitty 키보드 모드 끄기
+# (Windows Terminal 실측: kitty 모드가 켜진 채면 Enter·Ctrl+C가 ESC[13u 같은 글자로 들어와 셸이 >>에 갇힌다)
+s = "\x1b[?1004l\x1b[?2004l\x1b[?2031l\x1b[?25h\x1b[=0;1u\x1b[<99u"
 k.WriteConsoleW(wintypes.HANDLE(o), s, len(s), None, None)
 """
 
@@ -146,10 +163,21 @@ def console_mode(pid):
     return int(m) if m else None
 
 
-def kill(pid):
-    """그 PID 하나만 끝내고(트리 아님), 남은 셸 콘솔에서 claude가 켜 둔 터미널 모드를 끈다.
-    강제 종료는 claude가 정리할 틈이 없어 포커스 알림 등이 켜진 채 남고, 셸에 [I [O 같은 글자가 찍힌다(실측)."""
+def _alive(pid):
+    return pid in (process_table() or {})
+
+
+def kill(pid, grace=5):
+    """그 PID 하나만 끝낸다(트리 아님). 먼저 원래 터미널에 Ctrl+C를 넣어 claude가 스스로 정상 종료하게 한다 —
+    강제 종료는 claude가 켠 터미널 모드(kitty 키보드·포커스 알림 등)를 남겨 셸에 이상한 글자가 찍히고 Enter가 먹지 않는다(실측).
+    grace초 안에 안 끝나면 강제 종료하고, 남은 셸 콘솔의 모드를 할 수 있는 만큼 끈다."""
     parent = ((process_table() or {}).get(pid) or (None,))[0]
+    _console(pid, "ctrlc")
+    end = time.time() + grace
+    while time.time() < end and _alive(pid):
+        time.sleep(0.5)
+    if not _alive(pid):
+        return True
     if subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True).returncode != 0:
         return False
     if parent:
