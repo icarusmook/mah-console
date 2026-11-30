@@ -158,3 +158,30 @@ def test_sessions_auto_switch(tmp_path):
     assert c.post("/api/sessions/auto", json={"enabled": True}).json() == {"enabled": True}
     assert ad.auto is True
     assert c.post("/api/sessions/auto", json={"enabled": "yes"}).status_code == 400
+
+
+def test_assign_api(tmp_path, monkeypatch):
+    # P2b: 읽기·저장(검사기 거부 400, 충돌 409)·새로고침(실패 502), 쓰기는 Origin 필요
+    monkeypatch.setenv("MAH_STATE", str(tmp_path / "state"))
+    h = tmp_path / "harness"
+    (h / "tasks").mkdir(parents=True)
+    (h / "cache").mkdir()
+    (h / "cache" / "models.json").write_text(json.dumps({"models": [
+        {"vendor": "codex", "via": "codex", "id": "gpt-6.2-sol", "levels": ["low"], "assignable": True}]}), encoding="utf-8")
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: Console(["cmd"], cwd="."), lambda: 1, lambda: [])
+    verdict = {"err": None}
+    c = TestClient(build_app(h, TOKEN, 8000, tabs, Console(["cmd"], cwd="."), assign_check=lambda _: verdict["err"],
+                             refresh=lambda _: "agy 없음"), base_url=ORIGIN)
+    c.headers[HEADER] = TOKEN
+    s = c.get("/api/assign").json()
+    assert s["models"][0]["id"] == "gpt-6.2-sol" and s["hash"] == ""
+    body = {"orchestrator": None, "slots": {"reviewer": {"model": "gpt-6.2-sol", "effort": "low"}}, "base_hash": ""}
+    assert c.post("/api/assign", json=body).status_code == 403
+    c.headers["origin"] = ORIGIN
+    verdict["err"] = "reviewer: 거부"
+    r = c.post("/api/assign", json=body)
+    assert r.status_code == 400 and "reviewer: 거부" in r.json()["error"]
+    verdict["err"] = None
+    assert c.post("/api/assign", json=body).json()["slots"]["reviewer"]["model"] == "gpt-6.2-sol"
+    assert c.post("/api/assign", json=body).status_code == 409
+    assert c.post("/api/models/refresh").status_code == 502

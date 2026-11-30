@@ -95,3 +95,9 @@ def test_console_env_drops_session_specific_values():
     # SE-D6: 부모 세션의 브리지 ID·추론 강도·플러그인 데이터 경로도 물려주지 않는다
     env = console_env({"PATH": "x", "CLAUDE_CODE_BRIDGE_SESSION_ID": "b", "CLAUDE_EFFORT": "max", "CLAUDE_PLUGIN_DATA": "p"})
     assert env == {"PATH": "x"}
+
+
+def test_tab_argv_adds_orchestrator_model_only_when_set():
+    from mah_console.__main__ import tab_argv
+    assert tab_argv("claude") == ["cmd", "/c", "claude"]
+    assert tab_argv("claude", "go", "sid", "opus") == ["cmd", "/c", "claude", "--model", "opus", "--resume", "sid", "go"]

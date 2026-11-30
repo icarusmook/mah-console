@@ -28,6 +28,12 @@ def console_env(environ):
     return {k: v for k, v in environ.items() if k.upper() not in PARENT_SESSION_VARS}
 
 
+def tab_argv(claude, prompt=None, resume=None, model=None):
+    """탭 콘솔 명령. model은 역할 배정의 오케스트레이터 모델(P2B-D6, 새로 시작하는 탭부터)."""
+    return ["cmd", "/c", claude, *(["--model", model] if model else []), *(["--resume", resume] if resume else []),
+            *([prompt] if prompt else [])]
+
+
 def check_harness(harness):
     if not (Path(harness) / "_shared").is_dir():
         print(f"하네스 폴더가 아님(_shared 없음): {harness}", file=sys.stderr)
@@ -97,7 +103,7 @@ def main():
         sys.exit(2)
     ensure_machine(args.harness)
 
-    from mah_console import params
+    from mah_console import assign, params
     from mah_console.autostart import AutoStart, scheduler_next
     from mah_console.console import Console
     from mah_console.sessions import Adopter
@@ -112,8 +118,7 @@ def main():
     # 탭 콘솔은 화면에서 시작을 누르거나 예약 시작될 때만 띄운다(P1-D3). 예약 시작 문장은 인자 하나로 넘긴다
     # resume·cwd는 외부 세션 가져오기(같은 세션을 원래 폴더에서 이어 연다)
     tabs = Tabs(tabs_file(), lambda prompt=None, resume=None, cwd=None: Console(
-                    ["cmd", "/c", claude, *(["--resume", resume] if resume else []), *([prompt] if prompt else [])],
-                    cwd=cwd or args.harness, env=env),
+                    tab_argv(claude, prompt, resume, assign.orchestrator_model()), cwd=cwd or args.harness, env=env),
                 lambda: session_limit(args.harness), lambda: active_projects(tasks))
     shell_console = Console([shell, "-NoLogo"], cwd=args.harness, env=env)  # PowerShell은 처음 열 때 시작
     bash = git_bash()
@@ -142,7 +147,9 @@ def main():
         webbrowser.open(url)
     try:
         check = (lambda h: params.validate(h, bash, sys.executable)) if bash else None
-        make_server(build_app(args.harness, token, port, tabs, shell_console, auto, check, adopter)).run(sockets=[sock])
+        make_server(build_app(args.harness, token, port, tabs, shell_console, auto, check, adopter,
+                              assign_check=lambda h: assign.check(h, sys.executable),
+                              refresh=lambda h: assign.refresh(h, sys.executable))).run(sockets=[sock])
     finally:
         tabs.stop_all()
         shell_console.stop()

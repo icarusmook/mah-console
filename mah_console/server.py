@@ -12,7 +12,7 @@ from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
-from mah_console import params
+from mah_console import assign, params
 from mah_console.board import board, etag, task_text
 from mah_console.usage import load_gate, summarize
 
@@ -141,7 +141,7 @@ async def _json_body(request):
     return body if isinstance(body, dict) else None
 
 
-def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=None):
+def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=None, assign_check=None, refresh=None):
     """tabs: 프로젝트 탭(Tabs), shell: 전역 PowerShell 콘솔, auto: 예약 시작(AutoStart, 없으면 None),
     check: 하네스 설정 검증(harness → 오류 문장|None, 없으면 파라미터 저장 불가)."""
     tasks = Path(harness) / "tasks"
@@ -241,6 +241,33 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         adopter.auto = body["enabled"]
         return JSONResponse({"enabled": adopter.auto})
 
+    async def assign_view(request):  # P2b
+        return JSONResponse(await asyncio.to_thread(assign.state, harness))
+
+    async def assign_save(request):  # P2B-D2: 저장 전 diff는 화면이, 판정은 하네스 검사기가
+        body = await _json_body(request)
+        if assign_check is None:
+            return JSONResponse({"error": "하네스 검사기 없음"}, 503)
+        if not body or not isinstance(body.get("base_hash"), str):
+            return JSONResponse({"error": "orchestrator·slots·base_hash 필요"}, 400)
+        try:
+            return JSONResponse(await asyncio.to_thread(assign.save, harness, body, body["base_hash"], assign_check))
+        except params.Conflict as e:
+            return JSONResponse({"error": str(e)}, 409)
+        except params.Invalid as e:
+            return JSONResponse({"error": str(e)}, 400)
+
+    async def models_refresh(request):  # P2B-D4: 하네스 수집기를 다시 돌린다
+        if refresh is None:
+            return JSONResponse({"error": "수집기 없음"}, 503)
+        try:
+            err = await asyncio.to_thread(refresh, harness)
+        except Exception as e:  # 시간 초과 등
+            err = str(e)
+        if err:
+            return JSONResponse({"error": err}, 502)
+        return JSONResponse(await asyncio.to_thread(assign.state, harness))
+
     async def tab_ws(ws):
         await tab_handler(ws.path_params["tid"])(ws)
 
@@ -250,6 +277,8 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
                             Route("/api/board", board_view), Route("/api/task/{name}", task_view),
                             Route("/api/autostart", autostart, methods=["POST"]),
                             Route("/api/params", params_view), Route("/api/params", params_save, methods=["POST"]),
+                            Route("/api/assign", assign_view), Route("/api/assign", assign_save, methods=["POST"]),
+                            Route("/api/models/refresh", models_refresh, methods=["POST"]),
                             Route("/api/sessions", session_list),
                             Route("/api/sessions/auto", session_auto, methods=["POST"]),
                             Route("/api/sessions/{pid}/adopt", session_adopt, methods=["POST"]),
