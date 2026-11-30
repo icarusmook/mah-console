@@ -62,7 +62,7 @@ GUI 밖 터미널에서 띄운 Claude Code 세션은 GUI에 보이지 않는다.
 | `mah_console/tabs.py` | `free_tab`·`resume` |
 | `mah_console/server.py` | `/api/sessions`, `/api/sessions/<pid>/adopt` |
 | `mah_console/static/app.js`·CSS | 탭 배지·외부 세션 목록·가져오기 버튼·대기 표시 |
-| `mah_console/params.py` | 자동 가져오기 스위치 — **보류**(아래 진행 기록) |
+| `mah_console/params.py` | (쓰지 않음) 스위치는 `sessions.py` `Adopter.auto` + `/api/sessions/auto`, 예약 시작 토글처럼 메모리에만 둔다 |
 | 테스트 | 아래 체크리스트 |
 
 ## 5. 실행 체크리스트
@@ -71,7 +71,7 @@ GUI 밖 터미널에서 띄운 Claude Code 세션은 GUI에 보이지 않는다.
 - [x] SE-A1 콘솔 환경 정리 + 테스트(자식 환경에 표식 없음)
 - [x] SE-A2 발견: 가짜 세션 폴더로 생존·`procStart`·`kind`·GUI 콘솔 제외·`.key` 미열람 테스트
 - [x] SE-A3 가져오기: 조건 미충족 → 대기, 충족 → 종료·이어 열기·같은 sessionId 확인. 가짜 claude로 테스트
-- [x] SE-A4 화면: 배지·목록·버튼 (자동 스위치는 보류)
+- [x] SE-A4 화면: 배지·목록·버튼·자동 스위치(mah 세션 한정)
 - [x] SE-A5 실측: 실제 터미널 세션 하나를 가져와 GUI 탭에서 이어 입력(실측 6 재확인)
 
 ## 6. 진행 기록
@@ -79,3 +79,4 @@ GUI 밖 터미널에서 띄운 Claude Code 세션은 GUI에 보이지 않는다.
 - 2026-11-30 초안 0.1.0. 실측 1~5 완료(임시 폴더, haiku, 1회성 세션 2개).
 - 2026-11-30 구현: 514a738(API·발견·가져오기), f258386(대화 없는 세션·확인 강화), 647f232(화면). 테스트 106 통과. 생존 확인은 tasklist 대신 ctypes(`CreateToolhelp32Snapshot`·`GetProcessTimes`)로 부모 PID·시작 시각을 바로 읽는다(새 의존성 없음). SE-A5 실측 통과(실측 6·7).
 - 보류: SE-D5 "쉬는 외부 세션 자동 가져오기" 스위치. 클릭 1회 + 작업 중이면 쉬는 순간 자동 진행으로 사람 손길은 이미 1회다. 자동 스위치는 사람이 보던 터미널을 말없이 닫는 기능이라 필요해질 때 넣는다.
+- 2026-11-30 SE-D5 구현(995f22f, 사용자 "후자면 지금 가져오기 스위치를 넣자"): 목록·수동 가져오기는 모든 대화형 세션, **자동 스위치는 mah 세션만**(cwd가 하네스 폴더 안이거나 하네스 작업 `.owner`를 잡은 세션). 기본 끔, 서버 재시작 시 끔. 한 번 처리한 PID는 다시 시도하지 않는다. 테스트 108 통과.
