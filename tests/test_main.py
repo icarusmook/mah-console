@@ -89,3 +89,9 @@ def test_session_limit_from_harness_policy_and_fallback(monkeypatch):
         raise RuntimeError("정책 오류")
     monkeypatch.setattr(usage, "load_gate", broken)
     assert session_limit(r"D:\AI\multiagent-harness") == 1      # 정책을 못 읽으면 1
+
+
+def test_console_env_drops_session_specific_values():
+    # SE-D6: 부모 세션의 브리지 ID·추론 강도·플러그인 데이터 경로도 물려주지 않는다
+    env = console_env({"PATH": "x", "CLAUDE_CODE_BRIDGE_SESSION_ID": "b", "CLAUDE_EFFORT": "max", "CLAUDE_PLUGIN_DATA": "p"})
+    assert env == {"PATH": "x"}

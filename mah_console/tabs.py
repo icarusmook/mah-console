@@ -76,6 +76,22 @@ class Tabs:
             self.on_replace(tid)
         return True
 
+    def free_tab(self, project):
+        """그 프로젝트의 콘솔이 꺼진 탭, 없으면 새 탭(외부 세션 가져오기용)."""
+        with self.lock:
+            tid = next((t["id"] for t in self.tabs if t["project"] == project and not self._alive(t["id"])), None)
+            tid = tid or self._new(project)
+            self._save()
+            return tid
+
+    def resume(self, tid, session, cwd):
+        """가져온 외부 세션을 이 탭에서 이어 연다. 한 세션을 끝내고 하나를 여는 것이라 동시 한도와 무관하다."""
+        with self.lock:
+            self.consoles[tid] = self.make(None, session, cwd)
+            self.consoles[tid].start()
+        if self.on_replace:
+            self.on_replace(tid)
+
     def close(self, tid):
         with self.lock:
             c = self.consoles.pop(tid, None)

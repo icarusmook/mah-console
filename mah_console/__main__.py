@@ -20,7 +20,8 @@ DEFAULT_HARNESS = r"D:\AI\multiagent-harness"
 PARENT_SESSION_VARS = {"CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_CHILD_NOTES_DIR",
                        "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT",
                        "CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
-                       "CLAUDE_JOB_DIR", "CLAUDE_PID", "CLAUDE_SESSION_ID", "CLAUDE_TITLE", "CLAUDE_TARGET"}
+                       "CLAUDE_JOB_DIR", "CLAUDE_PID", "CLAUDE_SESSION_ID", "CLAUDE_TITLE", "CLAUDE_TARGET",
+                       "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_EFFORT", "CLAUDE_PLUGIN_DATA"}  # SE-D6: 세션별 값
 
 
 def console_env(environ):
@@ -99,6 +100,7 @@ def main():
     from mah_console import params
     from mah_console.autostart import AutoStart, scheduler_next
     from mah_console.console import Console
+    from mah_console.sessions import Adopter
     from mah_console.server import build_app
     from mah_console.tabs import Tabs
 
@@ -108,8 +110,10 @@ def main():
     shell = shutil.which("pwsh") or "powershell"
     tasks = Path(args.harness) / "tasks"
     # 탭 콘솔은 화면에서 시작을 누르거나 예약 시작될 때만 띄운다(P1-D3). 예약 시작 문장은 인자 하나로 넘긴다
-    tabs = Tabs(tabs_file(), lambda prompt=None: Console(["cmd", "/c", claude, *([prompt] if prompt else [])],
-                                                          cwd=args.harness, env=env),
+    # resume·cwd는 외부 세션 가져오기(같은 세션을 원래 폴더에서 이어 연다)
+    tabs = Tabs(tabs_file(), lambda prompt=None, resume=None, cwd=None: Console(
+                    ["cmd", "/c", claude, *(["--resume", resume] if resume else []), *([prompt] if prompt else [])],
+                    cwd=cwd or args.harness, env=env),
                 lambda: session_limit(args.harness), lambda: active_projects(tasks))
     shell_console = Console([shell, "-NoLogo"], cwd=args.harness, env=env)  # PowerShell은 처음 열 때 시작
     bash = git_bash()
@@ -119,19 +123,26 @@ def main():
             raise OSError("Git Bash를 찾을 수 없음(MAH_BASH로 지정)")
         return scheduler_next(bash, args.harness)
     auto = AutoStart(tabs, next_task, tasks)
+    adopter = Adopter(tabs, tasks)
 
     def loop():  # 60초마다 예약 시작 판정(P1-D7)
         while True:
             auto.tick()
             time.sleep(60)
     threading.Thread(target=loop, daemon=True).start()
+
+    def adopt_loop():  # 가져오기 대기 중인 외부 세션을 5초마다 다시 본다(SE-D3)
+        while True:
+            adopter.tick()
+            time.sleep(5)
+    threading.Thread(target=adopt_loop, daemon=True).start()
     url = f"http://127.0.0.1:{port}/?t={token}"
     print(f"mah-console: {url}", flush=True)
     if not args.no_browser:
         webbrowser.open(url)
     try:
         check = (lambda h: params.validate(h, bash, sys.executable)) if bash else None
-        make_server(build_app(args.harness, token, port, tabs, shell_console, auto, check)).run(sockets=[sock])
+        make_server(build_app(args.harness, token, port, tabs, shell_console, auto, check, adopter)).run(sockets=[sock])
     finally:
         tabs.stop_all()
         shell_console.stop()

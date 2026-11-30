@@ -117,3 +117,31 @@ def test_params_api(tmp_path):
     errs["v"] = "config: 거부"
     bad = c.post("/api/params", json={"values": {"policy.sessions.max_concurrent": 4}, "base_hash": ok.json()["hash"]}, headers=HDR)
     assert bad.status_code == 400 and "거부" in bad.json()["error"]
+
+
+class FakeAdopter:
+    def __init__(self):
+        self.asked = []
+
+    def list(self):
+        return [{"pid": 10, "cwd": "D:\p", "status": "idle", "project": "p", "tasks": [], "workers": [], "waiting": False}]
+
+    def request(self, pid):
+        self.asked.append(pid)
+        return {"state": "waiting", "reason": "작업 중(busy)"}
+
+
+def test_sessions_api_lists_and_adopts(tmp_path):
+    h = tmp_path / "harness"
+    (h / "tasks").mkdir(parents=True)
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: Console(["cmd"], cwd="."), lambda: 1, lambda: [])
+    ad = FakeAdopter()
+    c = TestClient(build_app(h, TOKEN, 8000, tabs, Console(["cmd"], cwd="."), adopter=ad), base_url=ORIGIN)
+    assert c.get("/api/sessions").status_code == 401                      # 토큰 필요
+    c.headers[HEADER] = TOKEN
+    assert c.get("/api/sessions").json()["sessions"][0]["pid"] == 10
+    assert c.post("/api/sessions/10/adopt").status_code == 403            # 쓰기는 Origin 필요
+    c.headers["origin"] = ORIGIN
+    assert c.post("/api/sessions/10/adopt").json()["state"] == "waiting"
+    assert c.post("/api/sessions/x/adopt").status_code == 400
+    assert ad.asked == [10]

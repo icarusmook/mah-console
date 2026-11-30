@@ -93,3 +93,20 @@ def test_save_does_not_write_through_linked_state_file(tmp_path):
     os.link(victim, tabs.file)
     tabs.add("x")
     assert victim.read_text(encoding="utf-8") == "keep"
+
+
+def test_free_tab_and_resume_for_adopted_session(tmp_path):
+    # 외부 세션 가져오기: 콘솔이 꺼진 같은 프로젝트 탭을 쓰고, 돌고 있으면 새 탭. 이어 열기는 동시 한도와 무관
+    calls = []
+
+    def factory(prompt=None, resume=None, cwd=None):
+        calls.append((prompt, resume, cwd))
+        return FakeConsole(prompt)
+
+    tabs = Tabs(tmp_path / "tabs.json", factory, lambda: 0, lambda: ["a"])
+    t1 = tabs.free_tab("a")
+    assert t1 == tabs.find("a")
+    tabs.resume(t1, "sid", r"D:\x")
+    assert calls[-1] == (None, "sid", r"D:\x") and tabs.list()[0]["running"]
+    t2 = tabs.free_tab("a")
+    assert t2 != t1 and [t["project"] for t in tabs.list()] == ["a", "a"]

@@ -1,0 +1,178 @@
+# GUI 밖 터미널의 Claude Code 세션을 세션 기록에서 찾고, 쉬는 중일 때 끝낸 뒤 GUI 콘솔에서 같은 세션으로 이어 연다(SE-D1~D4).
+import ctypes
+import json
+import re
+import subprocess
+import threading
+import time
+from ctypes import wintypes
+from pathlib import Path
+
+SESSIONS = Path.home() / ".claude" / "sessions"
+WORKERS = {"codex.exe", "agy.exe"}  # 이 세션 아래에서 돌고 있으면 워커 호출 중 → 끝내지 않는다
+
+
+class _Entry(ctypes.Structure):
+    _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD), ("szExeFile", wintypes.WCHAR * 260)]
+
+
+def process_table():
+    """{pid: (부모 pid, 실행 파일 이름 소문자)}. 읽지 못하면 None — 빈 표로 보지 않는다."""
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    snap = k.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+    if not snap or snap == wintypes.HANDLE(-1).value:
+        return None
+    try:
+        e, out = _Entry(), {}
+        e.dwSize = ctypes.sizeof(_Entry)
+        ok = k.Process32FirstW(snap, ctypes.byref(e))
+        while ok:
+            out[e.th32ProcessID] = (e.th32ParentProcessID, e.szExeFile.lower())
+            ok = k.Process32NextW(snap, ctypes.byref(e))
+        return out or None
+    finally:
+        k.CloseHandle(snap)
+
+
+def start_time(pid):
+    """프로세스 시작 시각(FILETIME 정수, 세션 기록의 procStart와 같은 값). 열 수 없으면 None."""
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = wintypes.HANDLE
+    h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        t = [wintypes.FILETIME() for _ in range(4)]
+        if not k.GetProcessTimes(h, *[ctypes.byref(x) for x in t]):
+            return None
+        return (t[0].dwHighDateTime << 32) | t[0].dwLowDateTime
+    finally:
+        k.CloseHandle(h)
+
+
+def _descendants(pid, procs):
+    kids, todo = set(), [pid]
+    while todo:
+        p = todo.pop()
+        for c, (parent, _) in procs.items():
+            if parent == p and c not in kids and c != pid:
+                kids.add(c); todo.append(c)
+    return kids
+
+
+def external(gui_pids, procs, started=start_time, folder=SESSIONS):
+    """살아 있는 GUI 밖 대화형 세션 목록. 세션 기록(*.json)만 읽는다 — 같은 폴더의 .key(비밀)는 열지 않는다.
+    PID 재사용에 속지 않게 실행 파일 이름과 procStart까지 맞아야 한다. GUI 콘솔(gui_pids)의 자식은 뺀다."""
+    out = []
+    for f in sorted(folder.glob("*.json")):
+        try:
+            r = json.loads(f.read_text(encoding="utf-8"))
+            pid = int(r["pid"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        parent, name = procs.get(pid, (None, ""))
+        if r.get("kind") != "interactive" or name != "claude.exe" or parent in gui_pids:
+            continue
+        if str(started(pid)) != str(r.get("procStart")):
+            continue
+        busy = sorted({procs[c][1] for c in _descendants(pid, procs)} & WORKERS)
+        out.append({"pid": pid, "cwd": str(r.get("cwd", "")), "status": r.get("status"),
+                    "started_at": r.get("startedAt"), "workers": busy, "session": r.get("sessionId")})
+    return out
+
+
+def owned(tasks, pid):
+    """이 PID가 소유한(.owner) 끝나지 않은 작업 [(이름, project)]."""
+    got = []
+    for o in Path(tasks).glob("*/.owner"):
+        try:
+            if int(json.loads(o.read_text(encoding="utf-8")).get("pid", -1)) != pid:
+                continue
+            text = (o.parent / "task.md").read_text(encoding="utf-8", errors="replace")
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+        if re.search(r"^status:\s*done\b", text, re.M):
+            continue
+        m = re.search(r"^project:\s*(\S+)", text, re.M)
+        got.append((o.parent.name, m.group(1) if m else ""))
+    return got
+
+
+def project_of(s, tasks):
+    """탭 이름: 그 세션이 잡은 작업의 project, 없으면 cwd 폴더 이름."""
+    return next((p for _, p in owned(tasks, s["pid"]) if p), Path(s["cwd"]).name or "외부 세션")
+
+
+def kill(pid):
+    return subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True).returncode == 0  # 그 PID 하나만(트리 아님)
+
+
+class Adopter:
+    """가져오기 요청을 받아 조건이 맞으면 바로, 아니면 쉬는 순간에 진행한다(SE-D3 대기)."""
+
+    def __init__(self, tabs, tasks, procs=process_table, started=start_time, killer=kill, folder=SESSIONS, wait=20):
+        self.tabs, self.tasks, self.procs, self.started, self.killer = tabs, tasks, procs, started, killer
+        self.folder, self.wait = folder, wait
+        self.pending, self.results, self.lock = set(), {}, threading.Lock()
+
+    def gui_pids(self):
+        return {c.pid for c in list(self.tabs.consoles.values()) if c.pid}
+
+    def list(self):
+        procs = self.procs()
+        if procs is None:
+            return None
+        rows = external(self.gui_pids(), procs, self.started, self.folder)
+        for s in rows:
+            s["tasks"] = [n for n, _ in owned(self.tasks, s["pid"])]
+            s["project"] = project_of(s, self.tasks)
+            s["waiting"] = s["pid"] in self.pending
+            s.pop("session")  # 세션 ID는 화면·API로 내지 않는다(SE-D2)
+        return rows
+
+    def request(self, pid):
+        r = self._try(pid)
+        with self.lock:
+            (self.pending.add if r["state"] == "waiting" else self.pending.discard)(pid)
+        return r
+
+    def tick(self):
+        for pid in list(self.pending):
+            r = self._try(pid)
+            if r["state"] != "waiting":
+                with self.lock:
+                    self.pending.discard(pid)
+                    self.results[pid] = r
+
+    def _try(self, pid):
+        procs = self.procs()
+        if procs is None:
+            return {"state": "error", "error": "프로세스 목록을 읽을 수 없음"}
+        s = next((x for x in external(self.gui_pids(), procs, self.started, self.folder) if x["pid"] == pid), None)
+        if s is None:
+            return {"state": "gone"}
+        if s["status"] != "idle" or s["workers"]:
+            return {"state": "waiting", "reason": f"작업 중({', '.join(s['workers']) or s['status']})"}
+        tid = self.tabs.free_tab(project_of(s, self.tasks))
+        if not self.killer(pid):
+            return {"state": "error", "error": "원래 세션을 끝내지 못함"}
+        self.tabs.resume(tid, s["session"], s["cwd"])
+        return {"state": "adopted", "tab": tid, "verified": self._verify(s["session"], pid)}
+
+    def _verify(self, session, old_pid):
+        """새 프로세스의 세션 기록이 같은 sessionId로 생겼는지(실측 4)."""
+        end = time.time() + self.wait
+        while time.time() < end:
+            for f in self.folder.glob("*.json"):
+                try:
+                    r = json.loads(f.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if r.get("sessionId") == session and r.get("pid") != old_pid:
+                    return True
+            time.sleep(1)
+        return False

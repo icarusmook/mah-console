@@ -1,0 +1,111 @@
+# 외부 세션 발견·가져오기(SE-D1~D4)를 가짜 세션 기록·프로세스 표·종료 함수로 검사한다.
+import json
+
+from mah_console.sessions import Adopter, external
+
+CLAUDE, CMD = "claude.exe", "cmd.exe"
+
+
+def write(folder, pid, **kw):
+    rec = {"pid": pid, "sessionId": f"s{pid}", "cwd": r"D:\AI\proj", "kind": "interactive",
+           "status": "idle", "procStart": str(pid * 10), "startedAt": 1}
+    rec.update(kw)
+    (folder / f"{pid}.json").write_text(json.dumps(rec), encoding="utf-8")
+
+
+def started(pid):
+    return pid * 10
+
+
+class FakeConsole:
+    def __init__(self, argv):
+        self.argv, self.pid, self.started = argv, None, False
+
+    def start(self):
+        self.started, self.pid = True, 900
+
+
+class FakeTabs:
+    def __init__(self):
+        self.consoles, self.made, self.tabs = {}, [], []
+
+    def free_tab(self, project):
+        self.tabs.append(project)
+        return "t1"
+
+    def resume(self, tid, session, cwd):
+        self.made.append((tid, session, cwd))
+
+
+def test_external_filters_dead_reused_gui_and_background(tmp_path):
+    write(tmp_path, 10)                                   # 정상
+    write(tmp_path, 11)                                   # 죽음(표에 없음)
+    write(tmp_path, 12, procStart="999")                  # PID 재사용
+    write(tmp_path, 13)                                   # GUI 콘솔(부모 cmd 500)의 자식
+    write(tmp_path, 14, kind="bg")                        # 백그라운드 세션
+    write(tmp_path, 15)                                   # 다른 프로그램이 같은 PID
+    (tmp_path / "10.abc.key").write_text("SECRET", encoding="utf-8")   # 읽지 않는다
+    (tmp_path / "16.json").write_text("{broken", encoding="utf-8")
+    procs = {10: (1, CLAUDE), 12: (1, CLAUDE), 13: (500, CLAUDE), 14: (1, CLAUDE), 15: (1, "notepad.exe"),
+             500: (1, CMD), 20: (10, "bash.exe"), 21: (20, "codex.exe")}
+    rows = external({500}, procs, started, tmp_path)
+    assert [r["pid"] for r in rows] == [10]
+    assert rows[0]["workers"] == ["codex.exe"]            # 손자 프로세스까지 본다
+
+
+def test_list_hides_session_id_and_shows_owned_task(tmp_path):
+    sess, tasks = tmp_path / "s", tmp_path / "tasks"
+    sess.mkdir(); (tasks / "a").mkdir(parents=True); (tasks / "b").mkdir()
+    write(sess, 10)
+    (tasks / "a/task.md").write_text("status: in_progress\nproject: gapachi\n", encoding="utf-8")
+    (tasks / "a/.owner").write_text(json.dumps({"pid": 10}), encoding="utf-8")
+    (tasks / "b/task.md").write_text("status: done\nproject: old\n", encoding="utf-8")
+    (tasks / "b/.owner").write_text(json.dumps({"pid": 10}), encoding="utf-8")
+    ad = Adopter(FakeTabs(), tasks, procs=lambda: {10: (1, CLAUDE)}, started=started, folder=sess)
+    [row] = ad.list()
+    assert "session" not in row and "sessionId" not in json.dumps(row)
+    assert (row["tasks"], row["project"]) == (["a"], "gapachi")
+
+
+def test_adopt_waits_while_busy_then_proceeds(tmp_path):
+    write(tmp_path, 10, status="busy")
+    tabs, killed = FakeTabs(), []
+    ad = Adopter(tabs, tmp_path / "tasks", procs=lambda: {10: (1, CLAUDE)}, started=started,
+                 killer=lambda pid: killed.append(pid) or True, folder=tmp_path, wait=0)
+    assert ad.request(10)["state"] == "waiting"
+    assert killed == [] and ad.pending == {10}
+    ad.tick()
+    assert ad.pending == {10}                             # 아직 busy
+    write(tmp_path, 10, status="idle")
+    ad.tick()
+    assert killed == [10] and ad.pending == set()
+    assert tabs.made == [("t1", "s10", r"D:\AI\proj")]    # 같은 세션을 원래 폴더에서
+    assert tabs.tabs == ["proj"]                          # 작업이 없으면 cwd 폴더 이름 탭
+    assert ad.results[10]["state"] == "adopted"
+
+
+def test_adopt_refuses_with_worker_child_and_reports_kill_failure(tmp_path):
+    write(tmp_path, 10)
+    tabs = FakeTabs()
+    ad = Adopter(tabs, tmp_path / "t", procs=lambda: {10: (1, CLAUDE), 30: (10, "agy.exe")}, started=started,
+                 killer=lambda pid: True, folder=tmp_path, wait=0)
+    assert ad.request(10)["state"] == "waiting"           # 워커가 돌면 idle이어도 기다린다
+    ad.procs, ad.killer = (lambda: {10: (1, CLAUDE)}), (lambda pid: False)
+    assert ad.request(10) == {"state": "error", "error": "원래 세션을 끝내지 못함"}
+    assert tabs.made == []                                # 끝내지 못하면 이어 열지 않는다(같은 세션 두 개 방지)
+
+
+def test_adopt_unknown_and_unreadable_process_table(tmp_path):
+    ad = Adopter(FakeTabs(), tmp_path, procs=lambda: None, started=started, folder=tmp_path, wait=0)
+    assert ad.request(1)["state"] == "error"              # 표를 못 읽으면 '없음'으로 보지 않는다
+    assert ad.list() is None
+    ad.procs = lambda: {}
+    assert ad.request(1) == {"state": "gone"}
+
+
+def test_verify_sees_new_record_with_same_session(tmp_path):
+    write(tmp_path, 10)
+    ad = Adopter(FakeTabs(), tmp_path, folder=tmp_path, wait=1)
+    assert ad._verify("s10", 10) is False                 # 원래 PID의 기록은 증거가 아니다
+    write(tmp_path, 77, sessionId="s10")
+    assert ad._verify("s10", 10) is True

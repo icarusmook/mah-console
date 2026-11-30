@@ -141,7 +141,7 @@ async def _json_body(request):
     return body if isinstance(body, dict) else None
 
 
-def build_app(harness, token, port, tabs, shell, auto=None, check=None):
+def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=None):
     """tabs: 프로젝트 탭(Tabs), shell: 전역 PowerShell 콘솔, auto: 예약 시작(AutoStart, 없으면 None),
     check: 하네스 설정 검증(harness → 오류 문장|None, 없으면 파라미터 저장 불가)."""
     tasks = Path(harness) / "tasks"
@@ -218,6 +218,21 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None):
         except params.Invalid as e:
             return JSONResponse({"error": str(e)}, 400)
 
+    async def session_list(request):  # 외부 세션(SE-D1·D2)
+        if adopter is None:
+            return JSONResponse({"sessions": [], "error": "가져오기 꺼짐"})
+        rows = await asyncio.to_thread(adopter.list)
+        return JSONResponse({"sessions": rows or [], "error": None if rows is not None else "프로세스 목록을 읽을 수 없음"})
+
+    async def session_adopt(request):  # SE-D3·D4: 조건이 맞으면 바로, 아니면 쉬는 순간에
+        if adopter is None:
+            return JSONResponse({"error": "가져오기 꺼짐"}, 503)
+        try:
+            pid = int(request.path_params["pid"])
+        except ValueError:
+            return JSONResponse({"error": "pid는 정수"}, 400)
+        return JSONResponse(await asyncio.to_thread(adopter.request, pid))
+
     async def tab_ws(ws):
         await tab_handler(ws.path_params["tid"])(ws)
 
@@ -227,6 +242,8 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None):
                             Route("/api/board", board_view), Route("/api/task/{name}", task_view),
                             Route("/api/autostart", autostart, methods=["POST"]),
                             Route("/api/params", params_view), Route("/api/params", params_save, methods=["POST"]),
+                            Route("/api/sessions", session_list),
+                            Route("/api/sessions/{pid}/adopt", session_adopt, methods=["POST"]),
                             Mount("/static", StaticFiles(directory=STATIC)),
                             WebSocketRoute("/ws/console/pwsh", console_endpoint(lambda: shell)),
                             WebSocketRoute("/ws/console/tab/{tid}", tab_ws)])
