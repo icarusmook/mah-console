@@ -343,11 +343,21 @@ $("dclose").onclick = () => { $("detail").hidden = true; };
 
 // 콘솔 숨기기·보이기: 세션은 서버에서 계속 돈다
 function setConsoleVisible(show) {
+  if (!show) document.body.classList.remove("noleft");  // 콘솔을 숨기면 왼쪽 창은 보인다
   document.body.classList.toggle("noconsole", !show);
   try { localStorage.setItem("mah.console.hidden", show ? "" : "1"); } catch (e) {}
   if (show) setTimeout(() => { const s = sessions[activeKey()]; if (s) { s.resize(); s.term.focus(); } }, 0);
 }
 $("ctoggle").onclick = () => setConsoleVisible(document.body.classList.contains("noconsole"));
+// 왼쪽 창 접기: 콘솔을 넓게 쓴다. 둘 다 숨기지는 않는다. 접힌 채 왼쪽 메뉴를 누르면 다시 펼친다
+function setLeftVisible(show) {
+  if (!show && document.body.classList.contains("noconsole")) setConsoleVisible(true);
+  document.body.classList.toggle("noleft", !show);
+  try { localStorage.setItem("mah.left.hidden", show ? "" : "1"); } catch (e) {}
+  setTimeout(() => { const s = sessions[activeKey()]; if (s) s.resize(); }, 0);
+}
+$("ltoggle").onclick = () => setLeftVisible(document.body.classList.contains("noleft"));
+document.querySelectorAll("nav [data-view]").forEach((b) => b.addEventListener("click", () => setLeftVisible(true)));
 $("hide").onclick = () => setConsoleVisible(false);
 
 // 경계선 끌기, 테마
@@ -365,6 +375,7 @@ $("theme").onclick = () => {
 let hidden = false;
 try { hidden = localStorage.getItem("mah.console.hidden") === "1"; } catch (e) {}
 setConsoleVisible(!hidden);
+try { if (localStorage.getItem("mah.left.hidden") === "1" && !hidden) setLeftVisible(false); } catch (e) {}
 loadUsage();
 setInterval(loadUsage, 30000);
 loadTabs();

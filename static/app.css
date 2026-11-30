@@ -46,6 +46,7 @@ nav button.on{background:var(--chip)}
 .ctab{border:0;background:none;color:var(--term-text);opacity:.55;font-size:12px;padding:2px 6px;border-radius:5px;cursor:pointer}
 .ctab.on{opacity:1;background:#2a2f3a}
 body.noconsole #console,body.noconsole #split{display:none}
+body.noleft #left,body.noleft #split{display:none}body.noleft #console{flex:1;width:auto!important}
 /* 프로젝트 탭 */
 .ptabs{display:flex;gap:2px;padding:6px 16px 0;background:var(--bg);border-bottom:1px solid var(--line);overflow-x:auto;align-items:flex-end}
 .ptab{padding:7px 10px 7px 14px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;cursor:pointer;display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:13px}
