@@ -1,7 +1,7 @@
 # mah-console P2 — 파라미터 탭·역할 배정 Action Plan History
 
-- 문서 상태: 승인됨 · P2a 구현 완료, P2b 설계·구현 중
-- 버전: 1.2.0
+- 문서 상태: 승인됨 · P2a·P2b 구현 완료(P2B-D7 보류 항목 제외)
+- 버전: 1.3.0
 - 승인: 2026-11-29 (사용자 "승인할게 구현 진행하자")
 - 이전 판: `old/mah-console_P2_파라미터배정_Action_Plan_Draft_v0.1.0.md`
 - 작성일: 2026-11-29
@@ -123,11 +123,11 @@ P2b를 지금 설계하지 않는 이유는 두 가지다.
 
 ### 체크리스트
 
-- [ ] p2b-A1 `assign.py`: 상태 읽기(기록·모델 목록·해시·worker 표), 저장(D2), 모델 목록 새로고침. 하네스 표와 같은지·거부 시 되돌림·409 테스트
-- [ ] p2b-A2 API: `GET/POST /api/assign`, `POST /api/models/refresh`
-- [ ] p2b-A3 오케스트레이터 모델을 새 콘솔 탭 인자로(D6) + 테스트
-- [ ] p2b-A4 화면 🧩: 오케스트레이터 선택, 팔레트(필터·검색·이전 세대·NEW·중단), 슬롯 5개 끌어 놓기, 레벨, diff, 저장
-- [ ] p2b-A5 실측: 화면에서 reviewer를 배정·저장 → `profile-check.sh` `approval:` 줄과 게이트 `approval: policy` 확인, 같은 벤더 reviewer 거부 확인, 원래대로 되돌림
+- [x] p2b-A1 `assign.py`: 상태 읽기(기록·모델 목록·해시·worker 표), 저장(D2), 모델 목록 새로고침. 하네스 표와 같은지·거부 시 되돌림·409 테스트
+- [x] p2b-A2 API: `GET/POST /api/assign`, `POST /api/models/refresh`
+- [x] p2b-A3 오케스트레이터 모델을 새 콘솔 탭 인자로(D6) + 테스트
+- [x] p2b-A4 화면 🧩: 오케스트레이터 선택, 팔레트(필터·검색·이전 세대·NEW·중단), 슬롯 5개 끌어 놓기, 레벨, diff, 저장
+- [x] p2b-A5 실측: 화면에서 배정·저장 → `profile-check.sh` `approval:` 줄과 게이트 `approval: policy` 확인, 원래대로 되돌림. (같은 벤더 reviewer는 화면에서 만들 수 없다 — 오케스트레이터는 Claude 별칭만, reviewer는 Codex만. 하네스 거부 → 되돌림은 단위 테스트에서 실제 검사기로 확인)
 
 ## 6. 남는 위험·미결
 
@@ -145,3 +145,5 @@ P2b를 지금 설계하지 않는 이유는 두 가지다.
   - 구현 중 바뀐 점: 하네스 검증기는 진입점이 Git Bash 경로와 함께 넘긴다(`build_app(check=…)`). Git Bash가 없으면 저장 API가 503이다. 기준값은 `defaults/policy.json`과 `backends.json`에서 읽는다(프로필은 이 값들을 바꾸지 않음).
   - p2-A6 실측: 앱에서 절약 프리셋을 고르자 diff에 동시 실행 2→1, 사용량 중지 기준 85→75가 나왔다. 저장하자 `overrides.json`에 그 두 키만 들어갔고, `profile-check.sh`가 `중지 75%`와 overrides를 보였다. `/api/tabs` 한도는 바로 1이 됐다. 파일을 밖에서 고친 뒤 저장하자 409로 거부됐고, 다시 불러온 뒤 균형으로 저장하자 파일이 `{}`가 됐다(overrides 없음). 실측 뒤 `_local/overrides.json`·`.bak`은 지워 원래대로 돌렸다. 하네스 거부 → 되돌림은 실제 `config.sh`·`route_by_usage.py`로 단위 테스트에서 확인했다(화면에서는 범위 밖 값을 만들 수 없음).
 - 2026-11-30 하네스 5a·8a 완료로 P2b 착수(사용자 "바로 진행하자") → 1.2.0. §5를 결정 P2B-D1~D7·체크리스트로 개정.
+- 2026-11-30 P2b 구현 완료 → 1.3.0. 설계 `2a5b874`, A1 `cb88a3e`, A2·A3 `66a71f5`, A4 `6f7c346`. pytest 118건 통과.
+  - p2b-A5 실측(Chrome, 실제 마우스 끌어 놓기): [목록 새로고침]이 하네스 `models.py --refresh`를 돌려 수집 시각이 바뀌었다(Codex free 계정이라 살아 있는 Codex 모델은 `gpt-6-luna`뿐, 나머지는 중단 표시). `gpt-6-luna`를 engineer에 놓자 기본 레벨 medium·diff가 나왔고, strategist에 놓자 "claude 모델만" 안내가 뜨고 배정은 바뀌지 않았다. 저장 → `assignments.json`에 `worker: codex-main`이 채워졌고 `profile-check.sh`가 `approval: ok engineer=gpt-6-luna`. 임시 하네스 사본에서 `slot: engineer` brief로 게이트(`MAH_GATE_CHECK_ONLY`)가 `approval: policy`·`gpt-6-luna`·medium을 냈고 ledger는 그대로였다. 오케스트레이터 opus 저장 → 새 탭 명령 `claude --model opus`. 실측 뒤 기록을 지워 `approval: none`으로 되돌렸다.
