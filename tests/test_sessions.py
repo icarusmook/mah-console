@@ -70,8 +70,11 @@ def test_list_hides_session_id_and_shows_owned_task(tmp_path):
 def test_adopt_waits_while_busy_then_proceeds(tmp_path):
     write(tmp_path, 10, status="busy")
     tabs, killed = FakeTabs(), []
+    proj = tmp_path / "projects"
+    (proj / "D--AI-proj").mkdir(parents=True)
+    (proj / "D--AI-proj/s10.jsonl").write_text("{}", encoding="utf-8")       # 대화가 있는 세션 → 이어 연다
     ad = Adopter(tabs, tmp_path / "tasks", procs=lambda: {10: (1, CLAUDE)}, started=started,
-                 killer=lambda pid: killed.append(pid) or True, folder=tmp_path, wait=0)
+                 killer=lambda pid: killed.append(pid) or True, folder=tmp_path, wait=0, projects=proj)
     assert ad.request(10)["state"] == "waiting"
     assert killed == [] and ad.pending == {10}
     ad.tick()
@@ -81,7 +84,18 @@ def test_adopt_waits_while_busy_then_proceeds(tmp_path):
     assert killed == [10] and ad.pending == set()
     assert tabs.made == [("t1", "s10", r"D:\AI\proj")]    # 같은 세션을 원래 폴더에서
     assert tabs.tabs == ["proj"]                          # 작업이 없으면 cwd 폴더 이름 탭
-    assert ad.results[10]["state"] == "adopted"
+    assert ad.results[10]["state"] == "adopted" and ad.results[10]["resumed"]
+
+
+def test_adopt_session_without_conversation_opens_fresh(tmp_path):
+    # 대화를 한 번도 안 한 세션은 --resume이 바로 끝난다(SE-A5 실측) → 같은 폴더에서 새로 연다
+    write(tmp_path, 10)
+    tabs = FakeTabs()
+    ad = Adopter(tabs, tmp_path / "t", procs=lambda: {10: (1, CLAUDE)}, started=started, killer=lambda pid: True,
+                 folder=tmp_path, wait=0, projects=tmp_path / "none")
+    r = ad.request(10)
+    assert (r["state"], r["resumed"]) == ("adopted", False)
+    assert tabs.made == [("t1", None, r"D:\AI\proj")]
 
 
 def test_adopt_refuses_with_worker_child_and_reports_kill_failure(tmp_path):
@@ -105,7 +119,10 @@ def test_adopt_unknown_and_unreadable_process_table(tmp_path):
 
 def test_verify_sees_new_record_with_same_session(tmp_path):
     write(tmp_path, 10)
-    ad = Adopter(FakeTabs(), tmp_path, folder=tmp_path, wait=1)
-    assert ad._verify("s10", 10) is False                 # 원래 PID의 기록은 증거가 아니다
+    tabs = FakeTabs()
+    ad = Adopter(tabs, tmp_path, folder=tmp_path, wait=1, settle=0)
+    assert ad._verify("t1", "s10", "x", 10) is False      # 원래 PID의 기록은 증거가 아니다
     write(tmp_path, 77, sessionId="s10")
-    assert ad._verify("s10", 10) is True
+    assert ad._verify("t1", "s10", "x", 10) is True
+    tabs.consoles["t1"] = type("C", (), {"alive": False})()
+    assert ad._verify("t1", "s10", "x", 10) is False      # 기록이 생겨도 콘솔이 바로 끝났으면 실패(SE-A5 실측)

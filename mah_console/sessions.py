@@ -107,6 +107,12 @@ def project_of(s, tasks):
     return next((p for _, p in owned(tasks, s["pid"]) if p), Path(s["cwd"]).name or "외부 세션")
 
 
+def has_transcript(cwd, session, projects=None):
+    """대화 기록 파일이 있는지. 폴더 이름은 cwd의 영숫자·하이픈 밖 글자를 '-'로 바꾼 것(실측: D:\\AI\\x → D--AI-x)."""
+    projects = projects or Path.home() / ".claude" / "projects"
+    return (Path(projects) / re.sub(r"[^A-Za-z0-9-]", "-", cwd) / f"{session}.jsonl").is_file()
+
+
 def kill(pid):
     return subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True).returncode == 0  # 그 PID 하나만(트리 아님)
 
@@ -114,9 +120,10 @@ def kill(pid):
 class Adopter:
     """가져오기 요청을 받아 조건이 맞으면 바로, 아니면 쉬는 순간에 진행한다(SE-D3 대기)."""
 
-    def __init__(self, tabs, tasks, procs=process_table, started=start_time, killer=kill, folder=SESSIONS, wait=20):
+    def __init__(self, tabs, tasks, procs=process_table, started=start_time, killer=kill, folder=SESSIONS, wait=20,
+                 projects=None, settle=3):
         self.tabs, self.tasks, self.procs, self.started, self.killer = tabs, tasks, procs, started, killer
-        self.folder, self.wait = folder, wait
+        self.folder, self.wait, self.projects, self.settle = folder, wait, projects, settle
         self.pending, self.results, self.lock = set(), {}, threading.Lock()
 
     def gui_pids(self):
@@ -160,11 +167,14 @@ class Adopter:
         tid = self.tabs.free_tab(project_of(s, self.tasks))
         if not self.killer(pid):
             return {"state": "error", "error": "원래 세션을 끝내지 못함"}
-        self.tabs.resume(tid, s["session"], s["cwd"])
-        return {"state": "adopted", "tab": tid, "verified": self._verify(s["session"], pid)}
+        # 대화를 한 번도 안 한 세션은 기록 파일이 없어 --resume이 바로 끝난다 → 잃을 것이 없으니 새로 연다(SE-A5 실측)
+        resume = s["session"] if has_transcript(s["cwd"], s["session"], self.projects) else None
+        self.tabs.resume(tid, resume, s["cwd"])
+        return {"state": "adopted", "tab": tid, "resumed": bool(resume),
+                "verified": self._verify(tid, resume, s["cwd"], pid)}
 
-    def _verify(self, session, old_pid):
-        """새 프로세스의 세션 기록이 같은 sessionId로 생겼는지(실측 4)."""
+    def _verify(self, tid, session, cwd, old_pid):
+        """새 프로세스의 세션 기록이 생기고(이어 열면 같은 sessionId, 실측 4) 잠시 뒤에도 콘솔이 살아 있는지."""
         end = time.time() + self.wait
         while time.time() < end:
             for f in self.folder.glob("*.json"):
@@ -172,7 +182,9 @@ class Adopter:
                     r = json.loads(f.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     continue
-                if r.get("sessionId") == session and r.get("pid") != old_pid:
-                    return True
+                if r.get("pid") != old_pid and (r.get("sessionId") == session if session else r.get("cwd") == cwd):
+                    time.sleep(self.settle)
+                    c = self.tabs.consoles.get(tid)
+                    return bool(c is None or c.alive)  # 기록이 생겨도 콘솔이 바로 끝났으면 실패(SE-A5 실측)
             time.sleep(1)
         return False
