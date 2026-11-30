@@ -6,6 +6,8 @@ mah 하네스(`D:\AI\multiagent-harness`)를 노트북(A)에서 모니터링하�
 
 ## 실행
 
+`mah-console.bat`을 더블클릭하면 된다(처음이면 `.venv`를 만들고 설치까지 한다). 함께 뜨는 창을 닫으면 GUI와 탭 콘솔이 모두 끝난다. 직접 실행하려면:
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
