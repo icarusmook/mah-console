@@ -3,6 +3,7 @@ import ctypes
 import json
 import re
 import subprocess
+import sys
 import threading
 import time
 from ctypes import wintypes
@@ -113,8 +114,47 @@ def has_transcript(cwd, session, projects=None):
     return (Path(projects) / re.sub(r"[^A-Za-z0-9-]", "-", cwd) / f"{session}.jsonl").is_file()
 
 
+# 남의 콘솔에 붙는 일은 별도 프로세스에서 한다(서버 자신의 콘솔을 떼지 않게). argv: pid, get|reset
+_CONSOLE = r"""
+import ctypes, sys
+from ctypes import wintypes
+k = ctypes.WinDLL("kernel32")
+k.CreateFileW.restype = wintypes.HANDLE
+k.FreeConsole()
+if not k.AttachConsole(int(sys.argv[1])):
+    sys.exit(1)
+i, o = (k.CreateFileW(n, 0xC0000000, 3, None, 3, 0, None) for n in ("CONIN$", "CONOUT$"))
+m = wintypes.DWORD()
+k.GetConsoleMode(wintypes.HANDLE(i), ctypes.byref(m))
+if sys.argv[2] == "get":
+    print(m.value); sys.exit(0)
+k.SetConsoleMode(wintypes.HANDLE(i), 0x1E7)  # 셸 기본 입력 모드(실측 487: 줄 입력·에코·삽입·빠른 편집, VT 입력 끔)
+s = "\x1b[?1004l\x1b[?2004l\x1b[?2031l\x1b[?25h"                # 포커스 알림·붙여넣기 표시·테마 알림 끄기, 커서 보이기
+k.WriteConsoleW(wintypes.HANDLE(o), s, len(s), None, None)
+"""
+
+
+def _console(pid, op):
+    r = subprocess.run([sys.executable, "-c", _CONSOLE, str(pid), op], capture_output=True, text=True,
+                       creationflags=subprocess.DETACHED_PROCESS)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def console_mode(pid):
+    """그 프로세스 콘솔의 입력 모드(실측·테스트용). 붙지 못하면 None."""
+    m = _console(pid, "get")
+    return int(m) if m else None
+
+
 def kill(pid):
-    return subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True).returncode == 0  # 그 PID 하나만(트리 아님)
+    """그 PID 하나만 끝내고(트리 아님), 남은 셸 콘솔에서 claude가 켜 둔 터미널 모드를 끈다.
+    강제 종료는 claude가 정리할 틈이 없어 포커스 알림 등이 켜진 채 남고, 셸에 [I [O 같은 글자가 찍힌다(실측)."""
+    parent = ((process_table() or {}).get(pid) or (None,))[0]
+    if subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True).returncode != 0:
+        return False
+    if parent:
+        _console(parent, "reset")
+    return True
 
 
 class Adopter:

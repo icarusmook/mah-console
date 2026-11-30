@@ -148,3 +148,17 @@ def test_auto_adopts_only_mah_sessions(tmp_path):
     assert sorted(killed) == [10, 11]
     ad.tick()
     assert sorted(killed) == [10, 11]                       # 한 번 처리한 PID는 다시 하지 않는다
+
+
+def test_kill_resets_parent_shell_console(monkeypatch):
+    # 강제 종료는 claude가 켠 터미널 모드를 남긴다(실측: 셸에 [I [O 등이 찍힘) → 끝낸 뒤 부모 셸 콘솔을 정리한다
+    from mah_console import sessions
+    calls = []
+    monkeypatch.setattr(sessions, "process_table", lambda: {10: (5, CLAUDE)})
+    monkeypatch.setattr(sessions.subprocess, "run", lambda argv, **kw: calls.append(argv) or type("R", (), {"returncode": 0})())
+    monkeypatch.setattr(sessions, "_console", lambda pid, op: calls.append((pid, op)))
+    assert sessions.kill(10) is True
+    assert calls == [["taskkill", "/PID", "10", "/F"], (5, "reset")]
+    calls.clear()
+    monkeypatch.setattr(sessions.subprocess, "run", lambda argv, **kw: type("R", (), {"returncode": 1})())
+    assert sessions.kill(10) is False and calls == []      # 못 끝냈으면 콘솔도 건드리지 않는다
