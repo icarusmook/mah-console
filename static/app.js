@@ -374,8 +374,9 @@ setInterval(() => { loadTabs(); loadBoard(); loadSessions(); }, 5000);
 // 왼쪽 화면 전환(보드 ↔ 파라미터). 탭은 보드만 바꾸고, 파라미터는 전역이다
 document.querySelectorAll("nav [data-view]").forEach((b) => b.onclick = () => {
   document.querySelectorAll("nav [data-view]").forEach((x) => x.classList.toggle("on", x === b));
-  for (const v of ["vboard", "vparams"]) $(v).hidden = v !== b.dataset.view;
+  for (const v of ["vboard", "vparams", "vroles"]) $(v).hidden = v !== b.dataset.view;
   if (b.dataset.view === "vparams") loadParams();
+  if (b.dataset.view === "vroles") loadAssign();
 });
 
 // 파라미터: 폼 값(form)과 저장된 값(p.items[].value)의 차이를 diff로 보여 주고, 저장은 하네스 판정에 맡긴다
@@ -433,3 +434,149 @@ $("psave").onclick = async () => {
   loadTabs();
 };
 $("preload").onclick = () => { pmsg(""); loadParams(); };
+
+
+// 역할 배정(P2b): 팔레트에서 카드를 슬롯에 끌어 놓고, diff를 본 뒤 저장한다. 판정은 하네스 검사기(P2B-D2)
+const SLOT_ICON = {strategist: "🧠", engineer: "🛠️", reviewer: "🔍", "computer-use": "🖱️", multimodal: "🖼️"};
+const EFF = {low: "L", medium: "M", high: "H", xhigh: "XH", max: "MAX", ultra: "U"};
+let A = null, aform = null, vf = null, dragId = null;
+const model = (id) => A.models.find((m) => m.id === id);
+const workerOf = (slot, vendor) => (A.worker.find((w) => w.slot === slot && w.vendor === vendor) || {}).worker;
+function amsg(text, cls) { const m = $("amsg"); m.textContent = text; m.className = cls || ""; }
+function defaultEffort(m) {
+  if (!m.levels.length) return null;
+  return m.levels.includes(m.default_level) ? m.default_level : m.levels[Math.min(1, m.levels.length - 1)];
+}
+async function loadAssign() {
+  const r = await api("/api/assign");
+  const d = await r.json();
+  if (!r.ok) return amsg("⚠ " + (d.error || r.status), "bad");
+  A = d;
+  aform = {orchestrator: A.orchestrator, slots: JSON.parse(JSON.stringify(A.slots))};
+  if (!vf) vf = (A.models.find((m) => m.assignable) || A.models[0] || {}).vendor;
+  if (A.error) amsg("⚠ " + A.error, "bad");
+  renderAssign();
+}
+function card(m, inSlot) {
+  const c = el("div", "model" + (m.assignable && !m.gone ? "" : " off") + (m.gone ? " gone" : ""));
+  const dot = el("span", "vdot");
+  dot.style.background = `var(--${m.vendor})`;
+  c.append(dot, el("span", "", inSlot ? `${workerOf(inSlot, m.vendor)} · ${m.id}` : m.id));
+  if (!inSlot) {
+    if (m.new) c.append(el("span", "badge", "NEW"));
+    if (m.gone) c.append(el("span", "badge", "중단"));
+    if (m.size_gb) c.append(el("span", "badge", m.size_gb + "GB"));
+  }
+  c.title = m.gone ? "목록에서 사라진 모델" : !m.assignable ? "배정 대상 아님(다른 경로 전용이거나 로컬 백엔드 전)" : m.name;
+  if (m.assignable && !m.gone && !inSlot) {
+    c.draggable = true;
+    c.ondragstart = () => { dragId = m.id; };
+  }
+  return c;
+}
+function renderAssign() {
+  // 오케스트레이터: Claude Code 별칭만(P2B-D6)
+  const sel = $("orch");
+  const opts = [["", "기본 모델"], ...A.models.filter((m) => m.via === "claude" && !m.gone).map((m) => [m.id, m.id])];
+  sel.replaceChildren(...opts.map(([v, t]) => { const o = el("option", "", t); o.value = v; return o; }));
+  sel.value = aform.orchestrator || "";
+  sel.onchange = () => { aform.orchestrator = sel.value || null; renderAssign(); };
+  // 벤더 필터 + 검색
+  const vendors = [...new Set(A.models.map((m) => m.vendor))];
+  const q = ($("msearch") && $("msearch").value) || "";
+  const tabs = vendors.map((v) => {
+    const b = el("button", "vt" + (v === vf ? " on" : ""));
+    const dot = el("span", "vdot"); dot.style.cssText = `width:8px;height:8px;border-radius:50%;background:var(--${v})`;
+    b.append(dot, el("span", "", v), el("span", "badge", String(A.models.filter((m) => m.vendor === v).length)));
+    b.onclick = () => { vf = v; renderAssign(); };
+    return b;
+  });
+  const search = Object.assign(el("input"), {id: "msearch", placeholder: "🔍 모델 검색", value: q});
+  search.oninput = () => { renderAssign(); $("msearch").focus(); };
+  $("vtabs").replaceChildren(...tabs, search);
+  const shown = A.models.filter((m) => m.vendor === vf && m.id.toLowerCase().includes(q.toLowerCase()));
+  const older = shown.filter((m) => m.older);
+  const pal = shown.filter((m) => !m.older).map((m) => card(m));
+  if (older.length) {
+    const d = el("details", "older");
+    d.append(el("summary", "", `이전 세대 ${older.length}개`), ...older.map((m) => card(m)));
+    pal.push(d);
+  }
+  $("palette").replaceChildren(...pal);
+  $("mstamp").textContent = A.collected_at ? "목록 수집 " + new Date(A.collected_at).toLocaleString("ko-KR") : "목록 없음";
+  // 슬롯
+  $("slots").replaceChildren(...A.slot_order.map((slot) => {
+    const z = el("div", "slot");
+    const ok = A.worker.filter((w) => w.slot === slot).map((w) => w.vendor).join("·");
+    const head = el("div", "sh");
+    head.append(el("span", "", `${SLOT_ICON[slot] || ""} ${slot}`), el("span", "note", ok));
+    z.append(head);
+    const e = aform.slots[slot], m = e && model(e.model);
+    if (e) {
+      const c = m ? card(m, slot) : el("div", "model gone", e.model);
+      if (m && m.levels.length) {
+        const eff = el("span", "eff");
+        for (const lv of m.levels) {
+          const b = el("b", lv === e.effort ? "on" : "", EFF[lv] || lv);
+          b.title = lv;
+          b.onclick = () => { e.effort = lv; renderAssign(); };
+          eff.append(b);
+        }
+        c.append(eff);
+      }
+      const x = el("button", "btn", "✕");
+      x.title = "배정 빼기";
+      x.onclick = () => { delete aform.slots[slot]; renderAssign(); };
+      c.append(x);
+      z.append(c);
+    } else z.append(el("span", "note", "여기에 카드를 놓는다"));
+    z.ondragover = (ev) => { ev.preventDefault(); z.classList.add("over"); };
+    z.ondragleave = () => z.classList.remove("over");
+    z.ondrop = (ev) => {
+      ev.preventDefault(); z.classList.remove("over");
+      const d = dragId && model(dragId); dragId = null;
+      if (!d) return;
+      if (!workerOf(slot, d.vendor)) return amsg(`⚠ ${slot}에는 ${ok} 모델만 둘 수 있음`, "bad");
+      aform.slots[slot] = {model: d.id, effort: defaultEffort(d)};
+      amsg("");
+      renderAssign();
+    };
+    return z;
+  }));
+  // diff
+  const fmt = (e) => (e ? e.model + (e.effort ? ` (${e.effort})` : "") : "—");
+  const rows = [];
+  if ((aform.orchestrator || null) !== (A.orchestrator || null)) rows.push(["오케스트레이터", A.orchestrator || "기본", aform.orchestrator || "기본"]);
+  for (const s of A.slot_order) if (fmt(aform.slots[s]) !== fmt(A.slots[s])) rows.push([s, fmt(A.slots[s]), fmt(aform.slots[s])]);
+  $("asave").disabled = !rows.length;
+  if (!rows.length) return $("adiff").replaceChildren(el("p", "note", "바뀐 것 없음"));
+  const t = el("table");
+  t.append(...[["항목", "지금", "바꿀 값"], ...rows].map((cells, n) => {
+    const tr = el("tr"); tr.append(...cells.map((c) => el(n ? "td" : "th", "", String(c)))); return tr;
+  }));
+  $("adiff").replaceChildren(t);
+}
+$("asave").onclick = async () => {
+  $("asave").disabled = true;
+  amsg("하네스 검증 중…");
+  const r = await api("/api/assign", {method: "POST", headers: {"content-type": "application/json"},
+    body: JSON.stringify({orchestrator: aform.orchestrator, slots: aform.slots, base_hash: A.hash})});
+  const d = await r.json();
+  if (!r.ok) { renderAssign(); return amsg("⚠ " + (d.error || r.status), "bad"); }
+  A = d;
+  aform = {orchestrator: A.orchestrator, slots: JSON.parse(JSON.stringify(A.slots))};
+  renderAssign();
+  amsg("✅ 저장됨 " + new Date().toLocaleTimeString("ko-KR"), "ok");
+};
+$("areload").onclick = () => { amsg(""); loadAssign(); };
+$("mrefresh").onclick = async () => {
+  $("mrefresh").disabled = true;
+  amsg("모델 목록 수집 중…");
+  const r = await api("/api/models/refresh", {method: "POST"});
+  const d = await r.json();
+  $("mrefresh").disabled = false;
+  if (!r.ok) return amsg("⚠ " + (d.error || r.status), "bad");
+  A = {...d};
+  renderAssign();
+  amsg("✅ 목록 갱신", "ok");
+};

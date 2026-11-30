@@ -23,7 +23,7 @@
   <nav>
     <button disabled title="검토 대기함 (P3)">📥</button>
     <button class="on" data-view="vboard" title="작업 보드">🗂️</button>
-    <button disabled title="역할 배정 (P2)">🧩</button>
+    <button data-view="vroles" title="역할 배정">🧩</button>
     <button data-view="vparams" title="파라미터">🎚️</button>
     <button disabled title="자동 처리 (P3)">🧾</button>
   </nav>
@@ -35,6 +35,18 @@
     <p class="note">읽기 전용 — 상태 변경은 오케스트레이터가 log 기준으로 한다. 카드를 누르면 task.md·log.md 원문.</p>
     <div id="detail" hidden><div class="dhead"><b id="dname"></b><button class="btn" id="dclose">닫기</button></div>
       <h4>task.md</h4><pre id="dtask"></pre><h4>log.md (최근 40줄)</h4><pre id="dlog"></pre></div>
+   </div>
+   <div id="vroles" hidden>
+    <h2>🧩 역할 배정 <span class="badge">전역 · 카드를 슬롯에 놓고 저장하면 그 모델 사용을 승인한 것으로 기록</span></h2>
+    <div class="pact"><b>오케스트레이터</b> <select class="btn" id="orch"></select> <span class="note">새로 시작하는 콘솔 탭부터 적용</span></div>
+    <div class="vtabs" id="vtabs"></div>
+    <div class="palette" id="palette"></div>
+    <p class="note"><span id="mstamp"></span> <button class="btn" id="mrefresh">목록 새로고침</button> 카드 = 모델 하나. 추론 레벨은 슬롯에 놓은 뒤 카드 안에서 고른다(그 모델이 지원하는 것만).</p>
+    <div class="slots" id="slots"></div>
+    <h4>저장 전 변경</h4>
+    <div id="adiff"></div>
+    <div class="pact"><button class="btn primary" id="asave" disabled>배정 저장</button> <button class="btn" id="areload">다시 불러오기</button> <span id="amsg"></span></div>
+    <p class="note">하네스 검사기가 판정한다(지원 레벨, reviewer는 오케스트레이터와 다른 벤더 등) — 거부되면 파일은 원래대로. 소진 시 대체·라우팅 추천·로컬 LLM 구동은 하네스 6·8단계 뒤.</p>
    </div>
    <div id="vparams" hidden>
     <h2>🎚️ 파라미터 <span class="badge">전역 · 하네스 _local/overrides.json</span></h2>
