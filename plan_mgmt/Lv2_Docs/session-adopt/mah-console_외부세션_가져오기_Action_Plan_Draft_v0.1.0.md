@@ -23,8 +23,9 @@ GUI 밖 터미널에서 띄운 Claude Code 세션은 GUI에 보이지 않는다.
 | 2 | `status`가 쉬는 중을 알려 주는가 | 예. 대화형 세션에 입력하면 `idle → busy → idle`. 백그라운드 세션은 작업 중 `busy`. 셸 명령 중에는 `shell` |
 | 3 | 프로세스를 끝내면 기록이 사라지는가 | 바로는 아니다. 강제 종료 직후에도 파일이 남고 나중에 정리된다 → PID 생존·`procStart` 일치를 함께 본다 |
 | 4 | `--resume`이 같은 세션을 이어 가는가 | 예. `--fork-session` 없이 같은 `sessionId`로, 새 PID의 세션 기록이 생기고 대화 기록 파일(`~/.claude/projects/<cwd 슬러그>/<sessionId>.jsonl`)에 이어 붙는다. `-p` 실측에서 앞 대화 내용을 기억했다. 대화형으로 이어 연 화면에 앞 대화가 그대로 보인다 |
-| 5 | 부수 발견 | Claude 세션 안에서 띄운 자식 프로세스는 `CLAUDE_CODE_CHILD_SESSION` 등 표식을 물려받아 **대화 기록 저장이 꺼지고 세션 목록에 오르지 않는다**. GUI가 Claude 세션 안에서 시작되면(예: 오케스트레이터가 띄움) 그 콘솔 탭도 같은 문제가 생긴다 → GUI가 콘솔을 띄울 때 `CLAUDE_CODE_*`·`CLAUDECODE`·`CLAUDE_JOB_DIR`·`CLAUDE_PID`를 지운다(SE-D6) |
-| 6 | 미확인 | 이어 연 대화형 세션에 자동으로 넣은 입력이 실측 스크립트에서는 전달되지 않았다(사람이 치는 입력은 무관해 보이나 구현 때 다시 확인) |
+| 5 | 부수 발견 | Claude 세션 안에서 띄운 자식 프로세스는 `CLAUDE_CODE_CHILD_SESSION` 등 표식을 물려받아 **대화 기록 저장이 꺼지고 세션 목록에 오르지 않는다**. GUI가 Claude 세션 안에서 시작되면(예: 오케스트레이터가 띄움) 그 콘솔 탭도 같은 문제가 생긴다 → GUI가 콘솔을 띄울 때 `CLAUDE_CODE_*`·`CLAUDECODE`·`CLAUDE_JOB_DIR`·`CLAUDE_PID`를 지운다(SE-D6). **정정**: `__main__.py` `console_env`가 이미 대부분을 지우고 있었고, 빠진 것은 `CLAUDE_CODE_BRIDGE_SESSION_ID`·`CLAUDE_EFFORT`·`CLAUDE_PLUGIN_DATA` 3개. 접두어 일괄 삭제는 `CLAUDE_CODE_USE_BEDROCK` 같은 사용자 설정까지 지워 쓰지 않는다 |
+| 6 | 이어 연 세션 입력 | 확인됨(SE-A5). GUI 탭 WebSocket으로 넣은 입력이 전달되고 앞 대화(alpha)를 기억해 "alpha beta"로 답했다. 실측 스크립트의 미전달은 스크립트 문제였다 |
+| 7 | 대화 없는 세션 | 한 번도 입력하지 않은 세션은 대화 기록 파일이 없어 `--resume`이 바로 끝난다 → 기록 파일이 없으면 같은 폴더에서 새로 연다(잃을 대화 없음). 확인도 "기록 생김 + 3초 뒤 콘솔 살아 있음"으로 강화 |
 
 ## 3. 결정
 
@@ -57,21 +58,24 @@ GUI 밖 터미널에서 띄운 Claude Code 세션은 GUI에 보이지 않는다.
 | 파일 | 변경 |
 |---|---|
 | `mah_console/sessions.py`(새) | 세션 기록 읽기·생존 검사·워커 자식 검사·가져오기 |
-| `mah_console/console.py` | 콘솔 환경에서 Claude 표식 변수 제거(SE-D6) |
+| `mah_console/__main__.py` | `PARENT_SESSION_VARS`에 3개 추가(SE-D6), 탭 콘솔 팩토리에 `resume`·`cwd`, 5초 대기 루프 |
+| `mah_console/tabs.py` | `free_tab`·`resume` |
 | `mah_console/server.py` | `/api/sessions`, `/api/sessions/<pid>/adopt` |
 | `mah_console/static/app.js`·CSS | 탭 배지·외부 세션 목록·가져오기 버튼·대기 표시 |
-| `mah_console/params.py` | 자동 가져오기 스위치 |
+| `mah_console/params.py` | 자동 가져오기 스위치 — **보류**(아래 진행 기록) |
 | 테스트 | 아래 체크리스트 |
 
 ## 5. 실행 체크리스트
 
 - [x] 🔬 실측 1~5(위 표)
-- [ ] SE-A1 콘솔 환경 정리 + 테스트(자식 환경에 표식 없음)
-- [ ] SE-A2 발견: 가짜 세션 폴더로 생존·`procStart`·`kind`·GUI 콘솔 제외·`.key` 미열람 테스트
-- [ ] SE-A3 가져오기: 조건 미충족 → 대기, 충족 → 종료·이어 열기·같은 sessionId 확인. 가짜 claude로 테스트
-- [ ] SE-A4 화면: 배지·목록·버튼, 자동 스위치
-- [ ] SE-A5 실측: 실제 터미널 세션 하나를 가져와 GUI 탭에서 이어 입력(실측 6 재확인)
+- [x] SE-A1 콘솔 환경 정리 + 테스트(자식 환경에 표식 없음)
+- [x] SE-A2 발견: 가짜 세션 폴더로 생존·`procStart`·`kind`·GUI 콘솔 제외·`.key` 미열람 테스트
+- [x] SE-A3 가져오기: 조건 미충족 → 대기, 충족 → 종료·이어 열기·같은 sessionId 확인. 가짜 claude로 테스트
+- [x] SE-A4 화면: 배지·목록·버튼 (자동 스위치는 보류)
+- [x] SE-A5 실측: 실제 터미널 세션 하나를 가져와 GUI 탭에서 이어 입력(실측 6 재확인)
 
 ## 6. 진행 기록
 
 - 2026-11-30 초안 0.1.0. 실측 1~5 완료(임시 폴더, haiku, 1회성 세션 2개).
+- 2026-11-30 구현: 514a738(API·발견·가져오기), f258386(대화 없는 세션·확인 강화), 647f232(화면). 테스트 106 통과. 생존 확인은 tasklist 대신 ctypes(`CreateToolhelp32Snapshot`·`GetProcessTimes`)로 부모 PID·시작 시각을 바로 읽는다(새 의존성 없음). SE-A5 실측 통과(실측 6·7).
+- 보류: SE-D5 "쉬는 외부 세션 자동 가져오기" 스위치. 클릭 1회 + 작업 중이면 쉬는 순간 자동 진행으로 사람 손길은 이미 1회다. 자동 스위치는 사람이 보던 터미널을 말없이 닫는 기능이라 필요해질 때 넣는다.
