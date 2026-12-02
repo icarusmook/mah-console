@@ -100,7 +100,7 @@ function makeSession(key) {
     // 한글 등 입력기를 쓰면 (1) 마지막으로 조합한 글자의 확정이 한 박자 늦게 나가 키가 그 글자보다 먼저 나가고(Shift+Enter가 글자를 달고 내려감, ^X ^S 사이에 글자가 끼어 연속 입력이 끊김),
     // (2) 한글 모드에서는 Ctrl 조합이 keyCode 229(입력기 처리 중)로 와 xterm이 아무것도 보내지 않는다.
     // 그래서 이 키들은 xterm에 맡기지 않고 물리 키(e.code)로 판단해 직접, 확정 글자가 먼저 나가도록 30ms 늦춰 보낸다. 같은 지연이라 키끼리의 순서는 유지된다
-    const later = (d) => setTimeout(() => { if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode(d)); }, 30);
+    const later = (d) => emit(d, 30);
     // Shift+Enter 줄바꿈: xterm은 Enter와 같은 \r을 보낸다 → Claude CLI 줄바꿈 기본 키(chat:newline = Ctrl+J, \n)로 보낸다
     if (e.code === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
@@ -124,6 +124,13 @@ function makeSession(key) {
     return true;
   });
   const s = {key, box, term, fit, ws: null, state: "연결 중", exitCode: null, idle: null, dead: false};
+  // 입력은 모두 이 한 줄로 내보내고, 늦춘 키(위 later)가 대기 중이면 그 뒤 입력도 같이 늦춰 순서를 지킨다
+  let free = 0;
+  function emit(d, delay) {
+    const at = Math.max(performance.now() + delay, free);
+    free = at + 1;
+    setTimeout(() => { if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode(d)); }, at - performance.now());
+  }
   // 클립보드에 이미지만 있으면 Alt+V(ESC v)를 보낸다 — 서버와 claude가 같은 PC라 CLI가 윈도우 클립보드의 이미지를 직접 읽는다
   box.addEventListener("paste", (e) => {
     const cd = e.clipboardData;
@@ -131,7 +138,7 @@ function makeSession(key) {
     e.preventDefault(); e.stopPropagation();
     if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode("\x1bv"));
   }, true);
-  term.onData((d) => { if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode(d)); });
+  term.onData((d) => emit(d, 0));
   s.resize = () => {
     if (box.hidden || document.body.classList.contains("noconsole")) return;
     fit.fit();

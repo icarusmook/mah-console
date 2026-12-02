@@ -12,6 +12,14 @@ from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
+
+class NoCacheStatic(StaticFiles):
+    """매번 ETag로 최신 여부를 확인하게 한다 — 헤더가 없으면 Chrome이 일반 새로고침(F5)에서 옛 app.js를 그대로 써 수정이 화면에 안 보인다."""
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
 from mah_console import assign, params
 from mah_console.board import board, etag, task_text
 from mah_console.usage import load_gate, summarize
@@ -282,7 +290,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
                             Route("/api/sessions", session_list),
                             Route("/api/sessions/auto", session_auto, methods=["POST"]),
                             Route("/api/sessions/{pid}/adopt", session_adopt, methods=["POST"]),
-                            Mount("/static", StaticFiles(directory=STATIC)),
+                            Mount("/static", NoCacheStatic(directory=STATIC)),
                             WebSocketRoute("/ws/console/pwsh", console_endpoint(lambda: shell)),
                             WebSocketRoute("/ws/console/tab/{tid}", tab_ws)])
     app.state.auto = auto
