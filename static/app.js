@@ -94,10 +94,25 @@ function makeSession(key) {
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(box);
+  // Claude CLI 단축키를 Windows Terminal처럼: 나머지 키(Ctrl+C·Esc·Shift+Tab·Ctrl+R·Ctrl+J·Alt+Enter 등)는 xterm이 그대로 보낸다
   term.attachCustomKeyEventHandler((e) => {
-    if (e.type !== "keydown" || !e.ctrlKey || e.altKey) return true;
+    if (e.type !== "keydown") return true;
+    // Shift+Enter 줄바꿈: xterm은 Enter와 같은 \r을 보낸다 → /terminal-setup이 거는 것과 같은 ESC+\r
+    if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode("\x1b\r"));
+      return false;
+    }
+    if (!e.ctrlKey || e.altKey) return true;
     // xterm은 Ctrl+V를 제어 문자(^V)로 보내 브라우저 붙여넣기가 안 일어난다 → 브라우저에 넘기면 xterm이 paste로 받는다
-    return !(e.key === "v" || e.key === "V");
+    if (e.key === "v" || e.key === "V") return false;
+    // 선택 영역이 있으면 Ctrl+C는 복사(중단 신호 대신)
+    if ((e.key === "c" || e.key === "C") && term.hasSelection()) {
+      navigator.clipboard.writeText(term.getSelection()).catch(() => {});
+      term.clearSelection();
+      return false;
+    }
+    return true;
   });
   const s = {key, box, term, fit, ws: null, state: "연결 중", exitCode: null, idle: null, dead: false};
   term.onData((d) => { if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode(d)); });
