@@ -115,6 +115,13 @@ function makeSession(key) {
     return true;
   });
   const s = {key, box, term, fit, ws: null, state: "연결 중", exitCode: null, idle: null, dead: false};
+  // 클립보드에 이미지만 있으면 Alt+V(ESC v)를 보낸다 — 서버와 claude가 같은 PC라 CLI가 윈도우 클립보드의 이미지를 직접 읽는다
+  box.addEventListener("paste", (e) => {
+    const cd = e.clipboardData;
+    if (!cd || cd.getData("text/plain") || ![...cd.items].some((i) => i.type.startsWith("image/"))) return;
+    e.preventDefault(); e.stopPropagation();
+    if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode("\x1bv"));
+  }, true);
   term.onData((d) => { if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode(d)); });
   s.resize = () => {
     if (box.hidden || document.body.classList.contains("noconsole")) return;
