@@ -71,6 +71,19 @@ function setFont(n) {
   try { localStorage.setItem("mah.console.font", String(fontSize)); } catch (e) {}
   for (const s of Object.values(sessions)) { s.term.options.fontSize = fontSize; s.resize(); }
 }
+// 브라우저 확대·축소 대신 콘솔 글자만 바꾼다: 키는 페이지 어디서든, 휠은 콘솔 위에서. capture로 xterm보다 먼저 잡는다
+const FONT_KEYS = {Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0};
+window.addEventListener("keydown", (e) => {
+  if (!e.ctrlKey || e.altKey || e.metaKey || !(e.code in FONT_KEYS)) return;
+  e.preventDefault(); e.stopPropagation();
+  const step = FONT_KEYS[e.code];
+  setFont(step ? fontSize + step : FONT_DEFAULT);
+}, {capture: true});
+$("terms").addEventListener("wheel", (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault(); e.stopPropagation();
+  setFont(fontSize + (e.deltaY < 0 ? 1 : -1));
+}, {capture: true, passive: false});
 
 function makeSession(key) {
   const box = el("div", "term");
@@ -84,16 +97,8 @@ function makeSession(key) {
   term.attachCustomKeyEventHandler((e) => {
     if (e.type !== "keydown" || !e.ctrlKey || e.altKey) return true;
     // xterm은 Ctrl+V를 제어 문자(^V)로 보내 브라우저 붙여넣기가 안 일어난다 → 브라우저에 넘기면 xterm이 paste로 받는다
-    if (e.key === "v" || e.key === "V") return false;
-    const step = {"=": 1, "+": 1, "-": -1, "_": -1}[e.key];
-    if (step || e.key === "0") { e.preventDefault(); setFont(step ? fontSize + step : FONT_DEFAULT); return false; }
-    return true;
+    return !(e.key === "v" || e.key === "V");
   });
-  box.addEventListener("wheel", (e) => {
-    if (!e.ctrlKey) return;
-    e.preventDefault();
-    setFont(fontSize + (e.deltaY < 0 ? 1 : -1));
-  }, {passive: false});
   const s = {key, box, term, fit, ws: null, state: "연결 중", exitCode: null, idle: null, dead: false};
   term.onData((d) => { if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode(d)); });
   s.resize = () => {
