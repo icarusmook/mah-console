@@ -62,15 +62,38 @@ const sessions = {};
 let curTab = null, kind = "claude";            // 현재 프로젝트 탭 id, 콘솔 종류(claude | pwsh)
 const activeKey = () => kind === "pwsh" ? "pwsh" : (curTab ? "tab:" + curTab : null);
 
+// 콘솔 글자 크기: Ctrl+= / Ctrl+- / Ctrl+0(기본), 콘솔 위 Ctrl+휠. 모든 콘솔에 같이 적용하고 브라우저에 기억한다
+const FONT_DEFAULT = 13;
+let fontSize = FONT_DEFAULT;
+try { fontSize = Number(localStorage.getItem("mah.console.font")) || FONT_DEFAULT; } catch (e) {}
+function setFont(n) {
+  fontSize = Math.min(28, Math.max(9, n));
+  try { localStorage.setItem("mah.console.font", String(fontSize)); } catch (e) {}
+  for (const s of Object.values(sessions)) { s.term.options.fontSize = fontSize; s.resize(); }
+}
+
 function makeSession(key) {
   const box = el("div", "term");
   box.hidden = true;
   $("terms").append(box);
-  const term = new Terminal({fontFamily: "Consolas, 'D2Coding', monospace", fontSize: 13, cursorBlink: true,
+  const term = new Terminal({fontFamily: "Consolas, 'D2Coding', monospace", fontSize, cursorBlink: true,
     theme: {background: "#0f1117", foreground: "#d1d5db"}});
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(box);
+  term.attachCustomKeyEventHandler((e) => {
+    if (e.type !== "keydown" || !e.ctrlKey || e.altKey) return true;
+    // xterm은 Ctrl+V를 제어 문자(^V)로 보내 브라우저 붙여넣기가 안 일어난다 → 브라우저에 넘기면 xterm이 paste로 받는다
+    if (e.key === "v" || e.key === "V") return false;
+    const step = {"=": 1, "+": 1, "-": -1, "_": -1}[e.key];
+    if (step || e.key === "0") { e.preventDefault(); setFont(step ? fontSize + step : FONT_DEFAULT); return false; }
+    return true;
+  });
+  box.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    setFont(fontSize + (e.deltaY < 0 ? 1 : -1));
+  }, {passive: false});
   const s = {key, box, term, fit, ws: null, state: "연결 중", exitCode: null, idle: null, dead: false};
   term.onData((d) => { if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode(d)); });
   s.resize = () => {
