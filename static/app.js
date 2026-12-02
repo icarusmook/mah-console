@@ -97,33 +97,28 @@ function makeSession(key) {
   // Claude CLI 단축키를 Windows Terminal처럼: 나머지 키(Ctrl+C·Esc·Shift+Tab·Ctrl+R·Ctrl+J·Alt+Enter 등)는 xterm이 그대로 보낸다
   term.attachCustomKeyEventHandler((e) => {
     if (e.type !== "keydown") return true;
-    const send = (d) => { if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode(d)); };
-    // 한글 등 입력기로 마지막 글자를 조합하는 중이면 키가 그 글자보다 먼저 나가거나(Shift+Enter가 글자를 달고 내려감) xterm이 무시한다(Ctrl+X Ctrl+S).
-    // 조합을 먼저 확정(blur→focus)해 글자가 나간 뒤에 키를 보낸다. 입력기 중에는 e.key가 믿을 수 없어 물리 키(e.code)로 판단한다
-    if (e.isComposing || e.keyCode === 229) {
-      let d = null;
-      if (e.code === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey) d = "\n";
-      else if (e.ctrlKey && !e.altKey && !e.shiftKey && /^Key[A-BD-UW-Z]$/.test(e.code)) d = String.fromCharCode(e.code.charCodeAt(3) - 64);   // Ctrl+C·V는 제외(복사·붙여넣기)
-      if (d !== null) {
-        e.preventDefault();
-        term.textarea.blur(); term.textarea.focus();
-        setTimeout(() => send(d), 30);
-        return false;
-      }
-    }
+    // 한글 등 입력기를 쓰면 (1) 마지막으로 조합한 글자의 확정이 한 박자 늦게 나가 키가 그 글자보다 먼저 나가고(Shift+Enter가 글자를 달고 내려감, ^X ^S 사이에 글자가 끼어 연속 입력이 끊김),
+    // (2) 한글 모드에서는 Ctrl 조합이 keyCode 229(입력기 처리 중)로 와 xterm이 아무것도 보내지 않는다.
+    // 그래서 이 키들은 xterm에 맡기지 않고 물리 키(e.code)로 판단해 직접, 확정 글자가 먼저 나가도록 30ms 늦춰 보낸다. 같은 지연이라 키끼리의 순서는 유지된다
+    const later = (d) => setTimeout(() => { if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode(d)); }, 30);
     // Shift+Enter 줄바꿈: xterm은 Enter와 같은 \r을 보낸다 → Claude CLI 줄바꿈 기본 키(chat:newline = Ctrl+J, \n)로 보낸다
-    if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey) {
+    if (e.code === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
-      send("\n");
+      later("\n");
       return false;
     }
-    if (!e.ctrlKey || e.altKey) return true;
+    if (!e.ctrlKey || e.altKey || e.shiftKey) return true;
     // xterm은 Ctrl+V를 제어 문자(^V)로 보내 브라우저 붙여넣기가 안 일어난다 → 브라우저에 넘기면 xterm이 paste로 받는다
-    if (e.key === "v" || e.key === "V") return false;
+    if (e.code === "KeyV") return false;
     // 선택 영역이 있으면 Ctrl+C는 복사(중단 신호 대신)
-    if ((e.key === "c" || e.key === "C") && term.hasSelection()) {
+    if (e.code === "KeyC" && term.hasSelection()) {
       navigator.clipboard.writeText(term.getSelection()).catch(() => {});
       term.clearSelection();
+      return false;
+    }
+    if (/^Key[A-Z]$/.test(e.code)) {            // Ctrl+글자 → 제어 문자(Ctrl+X=0x18, Ctrl+S=0x13 …). preventDefault로 브라우저 저장·잘라내기도 막는다
+      e.preventDefault();
+      later(String.fromCharCode(e.code.charCodeAt(3) - 64));
       return false;
     }
     return true;
