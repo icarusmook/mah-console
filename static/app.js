@@ -97,10 +97,10 @@ function makeSession(key) {
   // Claude CLI 단축키를 Windows Terminal처럼: 나머지 키(Ctrl+C·Esc·Shift+Tab·Ctrl+R·Ctrl+J·Alt+Enter 등)는 xterm이 그대로 보낸다
   term.attachCustomKeyEventHandler((e) => {
     if (e.type !== "keydown") return true;
-    // Shift+Enter 줄바꿈: xterm은 Enter와 같은 \r을 보낸다 → /terminal-setup이 거는 것과 같은 ESC+\r
+    // Shift+Enter 줄바꿈: xterm은 Enter와 같은 \r을 보낸다 → Claude CLI 줄바꿈 기본 키(chat:newline = Ctrl+J, \n)로 보낸다. ESC+\r은 마지막 글자가 같이 내려갔다
     if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
-      if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode("\x1b\r"));
+      if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode("\n"));
       return false;
     }
     if (!e.ctrlKey || e.altKey) return true;
