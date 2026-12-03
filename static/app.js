@@ -102,6 +102,7 @@ function toggleDebug() {
   dbgLines.length = 0;
   dbgLog("키 진단 켜짐 (F9로 끔)");
 }
+window.addEventListener("keydown", (e) => { if (e.code === "F9") { e.preventDefault(); toggleDebug(); } }, {capture: true});
 const hex = (d) => [...d].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join(" ");
 
 function makeSession(key) {
@@ -116,7 +117,7 @@ function makeSession(key) {
   // Claude CLI 단축키를 Windows Terminal처럼: 나머지 키(Ctrl+C·Esc·Shift+Tab·Ctrl+R·Ctrl+J·Alt+Enter 등)는 xterm이 그대로 보낸다
   term.attachCustomKeyEventHandler((e) => {
     if (e.type !== "keydown") return true;
-    if (e.code === "F9") { e.preventDefault(); toggleDebug(); return false; }
+    if (e.code === "F9") return false;           // 진단 토글은 아래 window 리스너가 처리(포커스가 어디 있든)
     dbgLog(`KD code=${e.code} key=${e.key} kc=${e.keyCode} comp=${e.isComposing} ctrl=${e.ctrlKey} shift=${e.shiftKey}`);
     // 한글 등 입력기를 쓰면 (1) 마지막으로 조합한 글자의 확정이 한 박자 늦게 나가 키가 그 글자보다 먼저 나가고(Shift+Enter가 글자를 달고 내려감, ^X ^S 사이에 글자가 끼어 연속 입력이 끊김),
     // (2) 한글 모드에서는 Ctrl 조합이 keyCode 229(입력기 처리 중)로 와 xterm이 아무것도 보내지 않는다.
