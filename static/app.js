@@ -85,6 +85,25 @@ $("terms").addEventListener("wheel", (e) => {
   setFont(fontSize + (e.deltaY < 0 ? 1 : -1));
 }, {capture: true, passive: false});
 
+// 키 진단(F9로 켜고 끔): 눌린 키 이벤트(code·key·keyCode·조합 중 여부)와 서버로 실제 보낸 값을 화면 오른쪽 위에 12줄 보여 준다
+let dbg = null;
+const dbgLines = [];
+function dbgLog(t) {
+  if (!dbg) return;
+  dbgLines.push(t);
+  if (dbgLines.length > 12) dbgLines.shift();
+  dbg.textContent = dbgLines.join("\n");
+}
+function toggleDebug() {
+  if (dbg) { dbg.remove(); dbg = null; return; }
+  dbg = el("pre", "keydbg");
+  dbg.style.cssText = "position:fixed;right:8px;top:48px;z-index:99;background:#000d;color:#9f9;font:11px Consolas,monospace;padding:6px;pointer-events:none;max-width:460px;white-space:pre-wrap";
+  document.body.append(dbg);
+  dbgLines.length = 0;
+  dbgLog("키 진단 켜짐 (F9로 끔)");
+}
+const hex = (d) => [...d].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join(" ");
+
 function makeSession(key) {
   const box = el("div", "term");
   box.hidden = true;
@@ -97,6 +116,8 @@ function makeSession(key) {
   // Claude CLI 단축키를 Windows Terminal처럼: 나머지 키(Ctrl+C·Esc·Shift+Tab·Ctrl+R·Ctrl+J·Alt+Enter 등)는 xterm이 그대로 보낸다
   term.attachCustomKeyEventHandler((e) => {
     if (e.type !== "keydown") return true;
+    if (e.code === "F9") { e.preventDefault(); toggleDebug(); return false; }
+    dbgLog(`KD code=${e.code} key=${e.key} kc=${e.keyCode} comp=${e.isComposing} ctrl=${e.ctrlKey} shift=${e.shiftKey}`);
     // 한글 등 입력기를 쓰면 (1) 마지막으로 조합한 글자의 확정이 한 박자 늦게 나가 키가 그 글자보다 먼저 나가고(Shift+Enter가 글자를 달고 내려감, ^X ^S 사이에 글자가 끼어 연속 입력이 끊김),
     // (2) 한글 모드에서는 Ctrl 조합이 keyCode 229(입력기 처리 중)로 와 xterm이 아무것도 보내지 않는다.
     // 그래서 이 키들은 xterm에 맡기지 않고 물리 키(e.code)로 판단해 직접, 확정 글자가 먼저 나가도록 30ms 늦춰 보낸다. 같은 지연이라 키끼리의 순서는 유지된다
@@ -130,12 +151,13 @@ function makeSession(key) {
     return true;
   });
   const s = {key, box, term, fit, ws: null, state: "연결 중", exitCode: null, idle: null, dead: false};
+  for (const ev of ["compositionstart", "compositionend"]) term.textarea.addEventListener(ev, (e) => dbgLog(`${ev} "${e.data || ""}"`));
   // 입력은 모두 이 한 줄로 내보내고, 늦춘 키(위 later)가 대기 중이면 그 뒤 입력도 같이 늦춰 순서를 지킨다
   let free = 0;
   function emit(d, delay) {
     const at = Math.max(performance.now() + delay, free);
     free = at + 1;
-    setTimeout(() => { if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode(d)); }, at - performance.now());
+    setTimeout(() => { if (s.ws && s.ws.readyState === 1) { s.ws.send(enc.encode(d)); dbgLog("→ " + hex(d)); } else dbgLog("→ (연결 없음) " + hex(d)); }, at - performance.now());
   }
   // 클립보드에 이미지만 있으면 Alt+V(ESC v)를 보낸다 — 서버와 claude가 같은 PC라 CLI가 윈도우 클립보드의 이미지를 직접 읽는다
   box.addEventListener("paste", (e) => {
