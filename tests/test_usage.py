@@ -91,3 +91,10 @@ def test_zero_reset_windows_after_subscription_ends_do_not_crash(tmp_path, gate)
     d["codex"]["primary"] = d["codex"]["secondary"] = {"used_percentage": 0, "resets_at": 0, "window_minutes": 0}
     v = by_name(summarize(write(tmp_path, d), NOW, gate))
     assert v["Codex"]["windows"] == []
+
+
+def test_gemini_weekly_window(tmp_path, gate):  # 8b: agy usage 수집값
+    data = sample()
+    data["gemini"] = {"weekly": {"used_percentage": 1.6, "resets_at": T + 6 * 86400}, "updated_at": FRESH}
+    g = by_name(summarize(write(tmp_path, data), NOW, gate))["Gemini"]
+    assert (g["state"], [w["label"] for w in g["windows"]]) == ("ok", ["7d"])

@@ -6,7 +6,8 @@ from datetime import datetime
 from pathlib import Path
 
 VENDORS = (("claude", "Claude", {"five_hour": "5h", "seven_day": "7d"}),
-           ("codex", "Codex", {"primary": "5h", "secondary": "7d"}))
+           ("codex", "Codex", {"primary": "5h", "secondary": "7d"}),
+           ("gemini", "Gemini", {"weekly": "7d"}))  # 하네스 adapters/gemini_usage.py가 채운다(8b)
 
 
 def load_gate(harness):
@@ -59,5 +60,4 @@ def summarize(usage_file, now, gate):
             else:
                 v.update(state="ok", label="● 여유")
         out.append(v)
-    out.append({"name": "Gemini", "state": "none", "label": "⚠ 미수집", "windows": [], "note": "agy 수집 실험 필요"})
     return out
