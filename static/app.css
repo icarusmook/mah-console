@@ -123,3 +123,10 @@ nav .n{position:absolute;top:0;right:0;font-size:10px;background:var(--bad);colo
 .hrow .what{flex:1}
 .hrow .land{flex-basis:100%;font-size:12px;color:var(--muted)}
 .ok{font-size:12px;color:var(--ok)}
+.rsec h3,#vfeed h3{font-size:14px;margin:14px 0 6px}
+.rbox{margin:0 0 10px}
+.rbox h4{margin:0 0 4px;font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 4px}
+.chips code{font-size:12px;background:var(--chip);border-radius:6px;padding:1px 6px}
+.chips code.extra{outline:1px dashed var(--accent)}
+.rbox textarea{width:100%;font:12px monospace;box-sizing:border-box}

@@ -566,6 +566,7 @@ document.querySelectorAll("nav [data-view]").forEach((b) => b.onclick = () => {
   for (const v of ["vinbox", "vfeed", "vboard", "vparams", "vroles"]) $(v).hidden = v !== b.dataset.view;
   if (b.dataset.view === "vinbox" && window.Notification && Notification.permission === "default") Notification.requestPermission();
   if (b.dataset.view === "vinbox" || b.dataset.view === "vfeed") { feedTag = null; loadFeed(); }
+  if (b.dataset.view === "vfeed") loadRules();
   if (b.dataset.view === "vparams") loadParams();
   if (b.dataset.view === "vroles") loadAssign();
 });
@@ -771,3 +772,69 @@ $("mrefresh").onclick = async () => {
   renderAssign();
   amsg("✅ 목록 갱신", "ok");
 };
+
+// 규칙·권한(P3-D8): 기본은 읽기 전용, "편집"을 눌러야 입력란이 생긴다. 판정은 하네스(guard _extra 검증·approvals CLI)
+let rs = null, rEdit = false, pEdit = false;
+async function loadRules() {
+  const r = await api("/api/rules").catch(() => null);
+  if (!r || !r.ok) return;
+  rs = await r.json();
+  renderRules();
+}
+const chips = (list, cls) => { const d = el("div", "chips"); for (const x of list || []) d.append(el("code", cls || "", x)); return d; };
+function listBox(title, g, key, msgId) {
+  const box = el("div", "rbox");
+  box.append(el("h4", "", title), chips(g.base));
+  if (!(key === "sensitive_paths_extra" ? rEdit : pEdit)) { box.append(chips(g.extra, "extra")); return box; }
+  const ta = el("textarea", "");
+  ta.rows = 3; ta.value = (g.extra || []).join("\n"); ta.placeholder = "추가할 항목을 한 줄에 하나씩";
+  const save = el("button", "btn primary", "저장");
+  save.onclick = async () => {
+    const r = await api("/api/rules/guard", {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({key, values: ta.value.split("\n"), base_hash: rs.hash})});
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { rs = d; renderRules(); setMsg(msgId, "저장됨 — 다음 워커 호출부터", "ok"); } else setMsg(msgId, d.error || "실패", "warn");
+  };
+  box.append(ta, save);
+  return box;
+}
+function setMsg(id, text, cls) { $(id).textContent = text; $(id).className = cls; }
+function renderRules() {
+  if (!rs) return;
+  $("redit").textContent = rEdit ? "✏️ 편집 중 · 닫기" : "🔒 읽기 전용 · 편집";
+  $("pedit").textContent = pEdit ? "✏️ 편집 중 · 닫기" : "🔒 읽기 전용 · 편집";
+  const sr = rs.scope_risk || {};
+  const hi = el("div", "rbox"); hi.append(el("h4", "", "🛡️ 고위험 경로 — 항상 되돌림·격리"), chips(sr.high));
+  const lo = el("div", "rbox"); lo.append(el("h4", "", "🧯 완충 구역 — 범위 밖이어도 필요하면 유지"), chips(sr.low));
+  $("rules").replaceChildren(hi, lo, listBox("🔐 민감 경로 — 워커 읽기·쓰기 차단 (기본 + 추가)", rs.guard.sensitive_paths, "sensitive_paths_extra", "rmsg"));
+  const st = el("div", "rbox");
+  st.append(el("h4", "", "✅ 상시 승인"), el("p", "note", `읽기 전용 워커 · 작업당 ${rs.readonly_per_task ?? "?"}회까지 (모델 배정은 🧩 화면)`));
+  const ap = el("div", "rbox");
+  ap.append(el("h4", "", "📦 저장소별 사전 승인 (외부 쓰기)"));
+  if (rs.approvals_error) ap.append(el("p", "warn", rs.approvals_error));
+  if (!rs.approvals.length) ap.append(el("p", "note", "없음 — 외부 쓰기는 작업마다 사람 승인"));
+  for (const e of rs.approvals) {
+    const row = el("div", "hrow");
+    row.append(el("span", "what", e.repo), el("span", "badge", (e.roles || []).join(", ")), el("code", "", e.write_scope),
+      el("span", "note", e.allowed_commands ? "명령: " + e.allowed_commands : "명령 없음"));
+    if (pEdit) { const x = el("button", "btn", "철회"); x.onclick = () => approvalsOp({op: "remove", repo: e.repo, write_scope: e.write_scope}); row.append(x); }
+    ap.append(row);
+  }
+  if (pEdit) {
+    const f = el("div", "pact");
+    const inp = (ph) => { const i = el("input", "btn"); i.placeholder = ph; return i; };
+    const repo = inp("저장소 절대경로"), roles = inp("codex-main,claude-main"), scope = inp("src/**, tests/**"), cmds = inp("허용 명령(없으면 비움)");
+    const add = el("button", "btn primary", "추가");
+    add.onclick = () => approvalsOp({op: "add", repo: repo.value, roles: roles.value, write_scope: scope.value, allowed_commands: cmds.value});
+    f.append(repo, roles, scope, cmds, add);
+    ap.append(f, el("p", "note", "처음 쓰는 저장소는 첫 반영을 사람이 승인해야 적용된다. 고위험 범위는 하네스가 거부한다."));
+  }
+  $("perms").replaceChildren(listBox("⛔ 항상 차단 명령 (기본 + 추가)", rs.guard.blocked_commands, "blocked_commands_extra", "permmsg"), st, ap);
+}
+async function approvalsOp(body) {
+  const r = await api("/api/rules/approvals", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && !d.error) { setMsg("permmsg", body.op === "add" ? "추가됨" : "철회됨", "ok"); loadRules(); } else setMsg("permmsg", d.error || "실패", "warn");
+}
+$("redit").onclick = () => { rEdit = !rEdit; renderRules(); };
+$("pedit").onclick = () => { pEdit = !pEdit; renderRules(); };
