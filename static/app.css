@@ -112,3 +112,14 @@ body.noleft #left,body.noleft #split{display:none}body.noleft #console{flex:1;wi
 .pact{margin:10px 0}
 #pmsg.bad{color:var(--bad)} #pmsg.ok{color:var(--ok)}
 @media (max-width:760px){.prow{grid-template-columns:1fr 80px auto}.prow input[type=range]{display:none}}
+/* P3 검토 대기함·자동 처리 내역 */
+nav button{position:relative}
+nav .n{position:absolute;top:0;right:0;font-size:10px;background:var(--bad);color:#fff;border-radius:8px;padding:0 4px}
+.icard{border:1px solid var(--line);border-left:3px solid var(--bad);border-radius:8px;padding:8px 10px;margin:0 0 10px}
+.icard h4{margin:0 0 4px;font-size:13px}
+.icard p{margin:0 0 6px;font-size:13px}
+.hrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.hrow time{color:var(--muted);font-size:12px;white-space:nowrap}
+.hrow .what{flex:1}
+.hrow .land{flex-basis:100%;font-size:12px;color:var(--muted)}
+.ok{font-size:12px;color:var(--ok)}

@@ -1,4 +1,4 @@
-// mah-console 화면 동작: 사용량 막대, 프로젝트 탭(탭마다 오케스트레이터 콘솔), 작업 보드 5초 갱신, 파라미터(P2), PowerShell, 예약 시작 토글, 콘솔 숨기기, 경계선, 테마.
+// mah-console 화면 동작: 사용량 막대, 프로젝트 탭(탭마다 오케스트레이터 콘솔), 검토 대기함·자동 처리 내역(P3), 작업 보드 5초 갱신, 파라미터(P2), PowerShell, 예약 시작 토글, 콘솔 숨기기, 경계선, 테마.
 const COLORS = {Claude: "var(--claude)", Codex: "var(--codex)", Gemini: "var(--gemini)"};
 const $ = (id) => document.getElementById(id);
 
@@ -485,12 +485,87 @@ loadUsage();
 setInterval(loadUsage, 30000);
 loadTabs();
 loadSessions();
-setInterval(() => { loadTabs(); loadBoard(); loadSessions(); }, 5000);
+setInterval(() => { loadTabs(); loadBoard(); loadSessions(); loadFeed(); }, 5000);
+
+// 검토 대기함·자동 처리 내역(P3-D1~D7). 피드 문자열은 textContent로만 넣는다(FD-D9)
+let feedTag = null, feedMsg = {};
+const hhmm = (at) => { const d = new Date(at); return isNaN(d) ? "" : d.toLocaleTimeString("ko-KR", {hour: "2-digit", minute: "2-digit"}); };
+async function loadFeed() {
+  let r;
+  try { r = await api("/api/feed", {headers: feedTag ? {"if-none-match": feedTag} : {}}); } catch (e) { return; }
+  if (r.status === 304 || !r.ok) return;
+  feedTag = r.headers.get("etag");
+  const f = await r.json();
+  renderInbox(f.inbox);
+  $("history").replaceChildren(...(f.history.length ? f.history.map(historyEl) : [el("p", "note", "자동 처리 기록 없음")]));
+  notify(f.inbox);
+}
+function renderInbox(items) {
+  $("ncount").hidden = !items.length;
+  $("ncount").textContent = items.length;
+  $("icount").textContent = items.length ? `사람만 할 수 있는 일 ${items.length}건` : "없음";
+  $("inbox").replaceChildren(...items.map((i) => {
+    const c = el("div", "icard");
+    const h = el("h4", "");
+    h.append(el("span", "badge", i.project || "-"), " ", el("b", "", i.action || ""), " ", el("span", "note", `${i.task || ""} · ${i.role || ""} · ${hhmm(i.at)}`));
+    const acts = el("div", "pact");
+    (i.buttons || []).forEach((b, n) => { const x = el("button", "btn" + (n ? "" : " primary"), b); x.onclick = () => act(i, n); acts.append(x); });
+    const m = feedMsg[i.id];
+    if (m) acts.append(" ", el("span", m.cls, m.text), ...(m.open ? [" ", openTabBtn(i)] : []));
+    c.append(h, el("p", "", i.summary || ""), acts);
+    return c;
+  }));
+}
+function historyEl(i) {
+  const row = el("div", "hrow");
+  row.append(el("time", "", hhmm(i.at)), el("span", "badge", i.project || "-"),
+    el("span", "what", `${i.action || ""} — ${i.summary || ""}`), el("span", "note", "규칙: " + (i.rule || "-")));
+  if (i.action === "land" || i.action === "land-retry") {
+    const ref = i.ref || {}, ev = ref.evidence || {};
+    row.append(el("div", "land", `커밋 ${ref.commit || "?"} · 비밀 스캔 ${ev.secret_scan || "?"} · ${i.verification || "log에 [VERIFICATION] 없음"}`));
+  }
+  if (i.undo) {
+    const x = el("button", "btn", "되돌리기");
+    x.title = i.undo;
+    x.onclick = () => act(i, "undo", row);
+    row.append(x);
+  }
+  return row;
+}
+function openTabBtn(i) {
+  const x = el("button", "btn", "탭 열기");
+  x.onclick = async () => {
+    await api("/api/tabs", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({project: i.project})});
+    delete feedMsg[i.id]; feedTag = null; await loadTabs(); loadFeed();
+  };
+  return x;
+}
+async function act(i, button, row) {
+  const r = await api(`/api/feed/${encodeURIComponent(i.id)}/act`, {method: "POST", headers: {"content-type": "application/json"},
+    body: JSON.stringify({button})});
+  const d = await r.json().catch(() => ({}));
+  const m = r.ok ? {text: "콘솔에 입력됨 — 확인하고 Enter", cls: "ok"} : {text: d.error || "실패", cls: "warn", open: r.status === 409 && !d.tab};
+  if (row) { row.append(" ", el("span", m.cls, m.text)); } else { feedMsg[i.id] = m; feedTag = null; loadFeed(); }
+  if (d.tab) { selectTab(d.tab); setConsoleVisible(true); }
+}
+// 알림(P3-D6): 처음 보는 human id에만 한 번. 처음 실행 때는 지금 있는 항목을 본 것으로만 기록한다
+function notify(items) {
+  let seen = null;
+  try { seen = JSON.parse(localStorage.getItem("mah.seen") || "null"); } catch (e) {}
+  const ids = items.map((i) => i.id);
+  if (seen && window.Notification && Notification.permission === "granted") {
+    for (const i of items) if (!seen.includes(i.id)) new Notification(`📥 ${i.project || "-"} · ${i.action || ""}`, {body: i.summary || "", tag: i.id});
+  }
+  try { localStorage.setItem("mah.seen", JSON.stringify(ids)); } catch (e) {}
+}
+loadFeed();
 
 // 왼쪽 화면 전환(보드 ↔ 파라미터). 탭은 보드만 바꾸고, 파라미터는 전역이다
 document.querySelectorAll("nav [data-view]").forEach((b) => b.onclick = () => {
   document.querySelectorAll("nav [data-view]").forEach((x) => x.classList.toggle("on", x === b));
-  for (const v of ["vboard", "vparams", "vroles"]) $(v).hidden = v !== b.dataset.view;
+  for (const v of ["vinbox", "vfeed", "vboard", "vparams", "vroles"]) $(v).hidden = v !== b.dataset.view;
+  if (b.dataset.view === "vinbox" && window.Notification && Notification.permission === "default") Notification.requestPermission();
+  if (b.dataset.view === "vinbox" || b.dataset.view === "vfeed") { feedTag = null; loadFeed(); }
   if (b.dataset.view === "vparams") loadParams();
   if (b.dataset.view === "vroles") loadAssign();
 });

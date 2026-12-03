@@ -1,4 +1,4 @@
-<!-- mah-console 화면: 사용량 막대, 프로젝트 탭, 작업 보드(P1)·파라미터(P2), 오른쪽 탭별 오케스트레이터 콘솔 -->
+<!-- mah-console 화면: 사용량 막대, 프로젝트 탭, 검토 대기함·자동 처리(P3), 작업 보드(P1)·파라미터(P2), 오른쪽 탭별 오케스트레이터 콘솔 -->
 <!doctype html>
 <html lang="ko">
 <head>
@@ -22,13 +22,23 @@
 <div class="extlist" id="extlist" hidden></div>
 <main>
   <nav>
-    <button disabled title="검토 대기함 (P3)">📥</button>
+    <button data-view="vinbox" title="검토 대기함 (전체 프로젝트)">📥<span class="n" id="ncount" hidden></span></button>
     <button class="on" data-view="vboard" title="작업 보드">🗂️</button>
     <button data-view="vroles" title="역할 배정">🧩</button>
     <button data-view="vparams" title="파라미터">🎚️</button>
-    <button disabled title="자동 처리 (P3)">🧾</button>
+    <button data-view="vfeed" title="자동 처리 내역">🧾</button>
   </nav>
   <section id="left">
+   <div id="vinbox" hidden>
+    <h2>📥 검토 대기함 <span class="scope">전체 프로젝트</span> <span class="badge" id="icount"></span></h2>
+    <div id="inbox"></div>
+    <p class="note">버튼을 누르면 그 프로젝트 탭의 콘솔에 문장이 입력된다 — 확인하고 Enter를 누르면 오케스트레이터가 처리한다. 자동 처리된 것은 여기 오지 않고 🧾 내역에만 남는다.</p>
+   </div>
+   <div id="vfeed" hidden>
+    <h2>🧾 자동 처리 내역 <span class="badge">볼 필요 없음 · 되돌리기 가능</span></h2>
+    <div id="history"></div>
+    <p class="note">반영 카드의 근거(critic·scope·Verification)는 그 작업 log.md의 마지막 [VERIFICATION] 줄이다. 규칙·권한 화면은 P3b.</p>
+   </div>
    <div id="vboard">
     <h2>🗂️ 작업 보드 <span class="scope" id="scope"></span> <span class="badge" id="bstamp"></span></h2>
     <div id="warnings"></div>
