@@ -127,8 +127,8 @@ function makeSession(key) {
     const composing = e.isComposing || e.keyCode === 229;
     const later = (d) => {
       clearTimeout(s.pend);
-      if (composing) s.pend = setTimeout(() => emit(d, 0), 60);
-      else emit(d, 30);
+      if (composing) s.pend = setTimeout(() => afterCommit(d), 60);
+      else afterCommit(d);
     };
     // Shift+Enter 줄바꿈: xterm은 Enter와 같은 \r을 보낸다 → Claude CLI 줄바꿈 기본 키(chat:newline = Ctrl+J, \n)로 보낸다
     if (e.code === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey) {
@@ -154,6 +154,15 @@ function makeSession(key) {
   });
   const s = {key, box, term, fit, ws: null, state: "연결 중", exitCode: null, idle: null, dead: false};
   for (const ev of ["compositionstart", "compositionend"]) term.textarea.addEventListener(ev, (e) => dbgLog(`${ev} "${e.data || ""}"`));
+  // 입력기가 확정한 글자는 xterm이 한 박자(실측 약 30ms) 늦게 내보낸다. 확정이 났는데 아직 안 나간 동안(s.commit)은 특수 키를 보내지 않고 기다린다
+  term.textarea.addEventListener("compositionend", (e) => { if (e.data) s.commit = true; });
+  function afterCommit(d) {
+    const t0 = performance.now();
+    (function wait() {
+      if (!s.commit || performance.now() - t0 > 200) { s.commit = false; emit(d, 0); }   // 200ms 넘게 안 나가면 그냥 보낸다
+      else setTimeout(wait, 5);
+    })();
+  }
   // 입력은 모두 이 한 줄로 내보내고, 늦춘 키(위 later)가 대기 중이면 그 뒤 입력도 같이 늦춰 순서를 지킨다
   let free = 0;
   function emit(d, delay) {
@@ -168,7 +177,7 @@ function makeSession(key) {
     e.preventDefault(); e.stopPropagation();
     if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode("\x1bv"));
   }, true);
-  term.onData((d) => emit(d, 0));
+  term.onData((d) => { s.commit = false; emit(d, 0); });
   s.resize = () => {
     if (box.hidden || document.body.classList.contains("noconsole")) return;
     fit.fit();
