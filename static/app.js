@@ -100,7 +100,13 @@ function makeSession(key) {
     // 한글 등 입력기를 쓰면 (1) 마지막으로 조합한 글자의 확정이 한 박자 늦게 나가 키가 그 글자보다 먼저 나가고(Shift+Enter가 글자를 달고 내려감, ^X ^S 사이에 글자가 끼어 연속 입력이 끊김),
     // (2) 한글 모드에서는 Ctrl 조합이 keyCode 229(입력기 처리 중)로 와 xterm이 아무것도 보내지 않는다.
     // 그래서 이 키들은 xterm에 맡기지 않고 물리 키(e.code)로 판단해 직접, 확정 글자가 먼저 나가도록 30ms 늦춰 보낸다. 같은 지연이라 키끼리의 순서는 유지된다
-    const later = (d) => emit(d, 30);
+    // 또 Chrome은 한글 조합 중에 키를 누르면 keydown을 두 번 보낸다: 조합 확정용(isComposing·229) 하나, 그 뒤 진짜 키 하나.
+    // 확정용은 바로 보내지 않고 60ms 기다려, 진짜 키가 오면 그걸로 한 번만 보내고 안 오면 그때 보낸다(안 그러면 줄바꿈이 두 번 나감)
+    const later = (d) => {
+      clearTimeout(s.pend);
+      if (e.isComposing || e.keyCode === 229) s.pend = setTimeout(() => emit(d, 0), 60);
+      else emit(d, 30);
+    };
     // Shift+Enter 줄바꿈: xterm은 Enter와 같은 \r을 보낸다 → Claude CLI 줄바꿈 기본 키(chat:newline = Ctrl+J, \n)로 보낸다
     if (e.code === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
