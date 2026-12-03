@@ -186,6 +186,13 @@ def _save(harness, values, base_hash, check):
             _unset(ov, k)
         else:
             _set(ov, k, v)
+    write_checked(harness, raw, ov, check)
+    return state(harness)
+
+
+def write_checked(harness, raw, ov, check):
+    """원본(raw)을 .bak으로 두고 ov를 쓴 뒤 하네스 검증. 거부면 원래대로 되돌리고 Invalid(P2-D2, P3b도 같은 절차)."""
+    p = _ovpath(harness)
     bak = p.with_name("overrides.json.bak")
     if raw is not None:
         write_new(bak, raw)
@@ -200,4 +207,3 @@ def _save(harness, values, base_hash, check):
         else:
             os.replace(bak, p)
         raise Invalid(f"하네스가 거부함: {err}")
-    return state(harness)

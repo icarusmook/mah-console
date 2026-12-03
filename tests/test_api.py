@@ -224,3 +224,29 @@ def test_feed_api_lists_and_types_into_project_tab(tmp_path):  # P3-D1·D4·D5
     for fid, body in (("1-a", {"button": 9}), ("9-z", {"button": 0}), ("1-a", {"text": "rm"}), ("1-a", None)):
         assert c.post(f"/api/feed/{fid}/act", json=body).status_code == 400
     assert c.post("/api/feed/1-a/act", json={"button": 0}, headers={"origin": "http://evil"}).status_code == 403
+
+
+def test_rules_api(tmp_path, monkeypatch):  # P3-D8: 쓰기는 검증기가 있을 때만, 사전 승인은 하네스 CLI 결과 그대로
+    from mah_console import rules
+    h = tmp_path / "harness"
+    (h / "_shared" / "defaults").mkdir(parents=True)
+    (h / "tasks").mkdir()
+    (h / "_shared" / "defaults" / "guard.json").write_text('{"sensitive_paths":[".env"],"blocked_commands":[]}', encoding="utf-8")
+    seen = []
+    monkeypatch.setattr(rules, "approvals", lambda harness, py, body: seen.append(body) or ("거부됨" if body.get("repo") == "x" else None))
+    monkeypatch.setattr(rules.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": 0, "stdout": '{"entries":[]}', "stderr": ""})())
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: FakeConsole(), lambda: 1, lambda: [])
+    mk = lambda check: TestClient(build_app(h, TOKEN, 8000, tabs, Console(["cmd"], cwd="."), check=check), base_url=ORIGIN)
+    c = mk(lambda _: None)
+    c.headers.update({HEADER: TOKEN, "origin": ORIGIN})
+    s = c.get("/api/rules").json()
+    assert s["guard"]["sensitive_paths"] == {"base": [".env"], "extra": []}
+    r = c.post("/api/rules/guard", json={"key": "sensitive_paths_extra", "values": ["a/**"], "base_hash": s["hash"]})
+    assert r.status_code == 200 and r.json()["guard"]["sensitive_paths"]["extra"] == ["a/**"]
+    assert c.post("/api/rules/guard", json={"key": "sensitive_paths_extra", "values": [], "base_hash": "old"}).status_code == 409
+    assert c.post("/api/rules/guard", json={"key": "nope", "values": [], "base_hash": r.json()["hash"]}).status_code == 400
+    assert c.post("/api/rules/approvals", json={"op": "add", "repo": "D:/r"}).status_code == 200
+    assert c.post("/api/rules/approvals", json={"op": "add", "repo": "x"}).json() == {"error": "거부됨"}
+    c2 = mk(None)
+    c2.headers.update({HEADER: TOKEN, "origin": ORIGIN})
+    assert c2.post("/api/rules/guard", json={"key": "sensitive_paths_extra", "values": [], "base_hash": ""}).status_code == 503

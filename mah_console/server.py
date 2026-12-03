@@ -2,6 +2,8 @@
 import asyncio
 import hmac
 import json
+import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -20,7 +22,7 @@ class NoCacheStatic(StaticFiles):
         response.headers["Cache-Control"] = "no-cache"
         return response
 
-from mah_console import assign, feed, params
+from mah_console import assign, feed, params, rules
 from mah_console.board import board, etag, task_text
 from mah_console.usage import load_gate, summarize
 
@@ -301,6 +303,35 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         console.write(text)
         return JSONResponse({"tab": tid, "text": text})
 
+    async def rules_view(request):  # P3-D8: 규칙·권한
+        return JSONResponse(await asyncio.to_thread(rules.state, harness))
+
+    async def rules_guard(request):  # guard _extra 추가 편집 — 판정은 하네스 검증기(P2와 같은 절차)
+        body = await _json_body(request)
+        if check is None:
+            return JSONResponse({"error": "하네스 검증기 없음(Git Bash 확인)"}, 503)
+        if not body or not isinstance(body.get("base_hash"), str):
+            return JSONResponse({"error": "key·values·base_hash 필요"}, 400)
+        try:
+            return JSONResponse(await asyncio.to_thread(rules.save_extra, harness, body.get("key"), body.get("values"),
+                                                        body["base_hash"], check))
+        except params.Conflict as e:
+            return JSONResponse({"error": str(e)}, 409)
+        except params.Invalid as e:
+            return JSONResponse({"error": str(e)}, 400)
+
+    async def rules_approvals(request):  # 5b 사전 승인 추가·철회 — 하네스 CLI가 판정(RA-D2·D4)
+        body = await _json_body(request)
+        if not body:
+            return JSONResponse({"error": "본문 필요"}, 400)
+        try:
+            err = await asyncio.to_thread(rules.approvals, harness, sys.executable, body)
+        except params.Invalid as e:
+            return JSONResponse({"error": str(e)}, 400)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            err = f"하네스 CLI 실행 실패: {e}"
+        return JSONResponse({"error": err} if err else {"ok": True})
+
     async def tab_ws(ws):
         await tab_handler(ws.path_params["tid"])(ws)
 
@@ -313,6 +344,8 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
                             Route("/api/assign", assign_view), Route("/api/assign", assign_save, methods=["POST"]),
                             Route("/api/models/refresh", models_refresh, methods=["POST"]),
                             Route("/api/sessions", session_list),
+                            Route("/api/rules", rules_view), Route("/api/rules/guard", rules_guard, methods=["POST"]),
+                            Route("/api/rules/approvals", rules_approvals, methods=["POST"]),
                             Route("/api/feed", feed_view), Route("/api/feed/{fid}/act", feed_act, methods=["POST"]),
                             Route("/api/sessions/auto", session_auto, methods=["POST"]),
                             Route("/api/sessions/{pid}/adopt", session_adopt, methods=["POST"]),
