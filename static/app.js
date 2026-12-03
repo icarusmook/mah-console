@@ -90,7 +90,7 @@ let dbg = null;
 const dbgLines = [];
 function dbgLog(t) {
   if (!dbg) return;
-  dbgLines.push(t);
+  dbgLines.push(String(Math.round(performance.now()) % 100000).padStart(5) + " " + t);
   if (dbgLines.length > 12) dbgLines.shift();
   dbg.textContent = dbgLines.join("\n");
 }
@@ -124,14 +124,15 @@ function makeSession(key) {
     // 그래서 이 키들은 xterm에 맡기지 않고 물리 키(e.code)로 판단해 직접, 확정 글자가 먼저 나가도록 30ms 늦춰 보낸다. 같은 지연이라 키끼리의 순서는 유지된다
     // 또 Chrome은 한글 조합 중에 키를 누르면 keydown을 두 번 보낸다: 조합 확정용(isComposing·229) 하나, 그 뒤 진짜 키 하나.
     // 확정용은 바로 보내지 않고 60ms 기다려, 진짜 키가 오면 그걸로 한 번만 보내고 안 오면 그때 보낸다(안 그러면 줄바꿈이 두 번 나감)
+    const composing = e.isComposing || e.keyCode === 229;
     const later = (d) => {
       clearTimeout(s.pend);
-      if (e.isComposing || e.keyCode === 229) s.pend = setTimeout(() => emit(d, 0), 60);
+      if (composing) s.pend = setTimeout(() => emit(d, 0), 60);
       else emit(d, 30);
     };
     // Shift+Enter 줄바꿈: xterm은 Enter와 같은 \r을 보낸다 → Claude CLI 줄바꿈 기본 키(chat:newline = Ctrl+J, \n)로 보낸다
     if (e.code === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey) {
-      e.preventDefault();
+      if (!composing) e.preventDefault();      // 조합 중 Enter의 기본 동작을 막으면 입력기의 글자 확정이 늦어질 수 있어 그대로 둔다
       later("\n");
       return false;
     }
@@ -145,7 +146,7 @@ function makeSession(key) {
       return false;
     }
     if (/^Key[A-Z]$/.test(e.code)) {            // Ctrl+글자 → 제어 문자(Ctrl+X=0x18, Ctrl+S=0x13 …). preventDefault로 브라우저 저장·잘라내기도 막는다
-      e.preventDefault();
+      if (!composing) e.preventDefault();
       later(String.fromCharCode(e.code.charCodeAt(3) - 64));
       return false;
     }
