@@ -98,3 +98,13 @@ def test_gemini_weekly_window(tmp_path, gate):  # 8b: agy usage 수집값
     data["gemini"] = {"weekly": {"used_percentage": 1.6, "resets_at": T + 6 * 86400}, "updated_at": FRESH}
     g = by_name(summarize(write(tmp_path, data), NOW, gate))["Gemini"]
     assert (g["state"], [w["label"] for w in g["windows"]]) == ("ok", ["7d"])
+
+
+def test_codex_free_plan_shows_30d_window(tmp_path, gate):  # 구독 없는 계정: 5h·7d는 0으로 오고 30일 창만 실제 값
+    data = sample()
+    zero = {"used_percentage": 0, "resets_at": 0, "window_minutes": 0}
+    data["codex"] = {"plan_type": "free", "primary": zero, "secondary": zero, "updated_at": FRESH,
+                     "monthly": {"used_percentage": 66, "resets_at": T + 26 * 86400, "window_minutes": 43200}}
+    c = by_name(summarize(write(tmp_path, data), NOW, gate))["Codex"]
+    assert [(w["label"], w["pct"]) for w in c["windows"]] == [("30d", 66)]
+    assert c["label"] == "● 무료 · 한도 판단 안 함"

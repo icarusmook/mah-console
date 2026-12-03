@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 VENDORS = (("claude", "Claude", {"five_hour": "5h", "seven_day": "7d"}),
-           ("codex", "Codex", {"primary": "5h", "secondary": "7d"}),
+           ("codex", "Codex", {"primary": "5h", "secondary": "7d", "monthly": "30d"}),  # monthly: 구독 없는(free) 계정의 30일 창
            ("gemini", "Gemini", {"weekly": "7d"}))  # 하네스 adapters/gemini_usage.py가 채운다(8b)
 
 
@@ -57,6 +57,8 @@ def summarize(usage_file, now, gate):
             elif g["reason"] == "stale":
                 age = int((now - gate.parse_time(raw["updated_at"])).total_seconds() // 60)
                 v.update(state="stale", label=f"⚠ {age}분 전 · 판단 보류")
+            elif g["reason"] == "free_plan":   # 하네스는 무료 계정 한도를 모름으로 다룬다(진행 중 호출 하나) — 막대는 참고용
+                v.update(state="ok", label="● 무료 · 한도 판단 안 함")
             else:
                 v.update(state="ok", label="● 여유")
         out.append(v)
