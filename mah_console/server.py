@@ -20,7 +20,7 @@ class NoCacheStatic(StaticFiles):
         response.headers["Cache-Control"] = "no-cache"
         return response
 
-from mah_console import assign, params
+from mah_console import assign, feed, params
 from mah_console.board import board, etag, task_text
 from mah_console.usage import load_gate, summarize
 
@@ -149,7 +149,8 @@ async def _json_body(request):
     return body if isinstance(body, dict) else None
 
 
-def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=None, assign_check=None, refresh=None):
+def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=None, assign_check=None, refresh=None,
+              feed_dir=None):
     """tabs: 프로젝트 탭(Tabs), shell: 전역 PowerShell 콘솔, auto: 예약 시작(AutoStart, 없으면 None),
     check: 하네스 설정 검증(harness → 오류 문장|None, 없으면 파라미터 저장 불가)."""
     tasks = Path(harness) / "tasks"
@@ -276,6 +277,30 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
             return JSONResponse({"error": err}, 502)
         return JSONResponse(await asyncio.to_thread(assign.state, harness))
 
+    async def feed_view(request):  # P3-D1·D2: 검토 대기함(해결 안 된 human)·처리 내역(auto)
+        tag = await asyncio.to_thread(feed.etag, feed_dir)
+        if request.headers.get("if-none-match") == tag:
+            return Response(status_code=304, headers={"etag": tag})
+        return JSONResponse(await asyncio.to_thread(feed.view, harness, feed_dir), headers={"etag": tag})
+
+    async def feed_act(request):  # P3-D4·D5·D7: 고정 문장을 그 프로젝트 탭 콘솔에 입력만 한다(Enter는 사람이)
+        body = await _json_body(request)
+        if not body or "button" not in body:
+            return JSONResponse({"error": "button 필요"}, 400)
+        try:
+            project, text = feed.sentence(await asyncio.to_thread(feed.read, feed_dir),
+                                          request.path_params["fid"], body["button"])
+        except ValueError as e:
+            return JSONResponse({"error": str(e)}, 400)
+        tid = tabs.find(project)
+        console = tabs.get(tid) if tid else None
+        if console is None:
+            return JSONResponse({"error": f"'{project}' 탭이 없음 — 탭을 열고 다시 누르세요"}, 409)
+        if not console.alive:
+            return JSONResponse({"error": f"'{project}' 탭 콘솔이 꺼져 있음 — 시작한 뒤 다시 누르세요", "tab": tid}, 409)
+        console.write(text)
+        return JSONResponse({"tab": tid, "text": text})
+
     async def tab_ws(ws):
         await tab_handler(ws.path_params["tid"])(ws)
 
@@ -288,6 +313,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
                             Route("/api/assign", assign_view), Route("/api/assign", assign_save, methods=["POST"]),
                             Route("/api/models/refresh", models_refresh, methods=["POST"]),
                             Route("/api/sessions", session_list),
+                            Route("/api/feed", feed_view), Route("/api/feed/{fid}/act", feed_act, methods=["POST"]),
                             Route("/api/sessions/auto", session_auto, methods=["POST"]),
                             Route("/api/sessions/{pid}/adopt", session_adopt, methods=["POST"]),
                             Mount("/static", NoCacheStatic(directory=STATIC)),

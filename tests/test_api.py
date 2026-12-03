@@ -185,3 +185,42 @@ def test_assign_api(tmp_path, monkeypatch):
     assert c.post("/api/assign", json=body).json()["slots"]["reviewer"]["model"] == "gpt-6.2-sol"
     assert c.post("/api/assign", json=body).status_code == 409
     assert c.post("/api/models/refresh").status_code == 502
+
+
+class FakeConsole:
+    def __init__(self, alive=True):
+        self.alive, self.pid, self.sent = alive, (1 if alive else None), []
+
+    def write(self, text):
+        self.sent.append(text)
+
+    def stop(self):
+        pass
+
+
+def test_feed_api_lists_and_types_into_project_tab(tmp_path):  # P3-D1·D4·D5
+    h, st = tmp_path / "harness", tmp_path / "st"
+    (h / "tasks").mkdir(parents=True)
+    st.mkdir()
+    rows = [{"id": "1-a", "kind": "human", "action": "land-blocked", "project": "a", "task": "job", "role": "codex-main"},
+            {"id": "2-b", "kind": "human", "action": "land-blocked", "project": "zz", "task": "job", "role": "codex-main"},
+            {"id": "3-c", "kind": "human", "action": "land-blocked", "project": "b", "task": "job", "role": "codex-main"}]
+    (st / "feed.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    cons = {}
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: FakeConsole(), lambda: 2, lambda: ["a", "b"])
+    cons["b"] = tabs.consoles[tabs.find("b")] = FakeConsole(alive=False)
+    c = TestClient(build_app(h, TOKEN, 8000, tabs, Console(["cmd"], cwd="."), feed_dir=st), base_url=ORIGIN)
+    c.headers.update({HEADER: TOKEN, "origin": ORIGIN})
+    r = c.get("/api/feed")
+    assert r.status_code == 200 and [i["id"] for i in r.json()["inbox"]] == ["1-a", "2-b", "3-c"]
+    assert c.get("/api/feed", headers={"if-none-match": r.headers["etag"]}).status_code == 304
+
+    r = c.post("/api/feed/1-a/act", json={"button": 1})
+    assert r.status_code == 200 and r.json()["tab"] == tabs.find("a")
+    assert tabs.consoles[tabs.find("a")].sent == ["feed:1-a 책상 버리기(discard)"]  # Enter 없음(P3-D5)
+    assert c.post("/api/feed/2-b/act", json={"button": 0}).status_code == 409   # 그 프로젝트 탭 없음
+    assert c.post("/api/feed/3-c/act", json={"button": 0}).status_code == 409   # 콘솔 꺼짐
+    assert cons["b"].sent == []
+    for fid, body in (("1-a", {"button": 9}), ("9-z", {"button": 0}), ("1-a", {"text": "rm"}), ("1-a", None)):
+        assert c.post(f"/api/feed/{fid}/act", json=body).status_code == 400
+    assert c.post("/api/feed/1-a/act", json={"button": 0}, headers={"origin": "http://evil"}).status_code == 403
