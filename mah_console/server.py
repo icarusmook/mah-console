@@ -2,6 +2,7 @@
 import asyncio
 import hmac
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -168,12 +169,19 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
     async def index(request):
         return FileResponse(STATIC / "index.html")
 
+    refreshing = set()
+
     async def usage(request):
         try:
             gate = load_gate(harness)
         except RuntimeError as e:
             return JSONResponse({"error": str(e)}, 500)
-        return JSONResponse(summarize(Path(harness) / "_shared" / "usage.json", datetime.now(timezone.utc), gate))
+        path, now = Path(harness) / "_shared" / "usage.json", datetime.now(timezone.utc)
+        # 하네스 필요 시 갱신(예약 작업 대체): 화면을 보는 동안만, 기다리지 않고 뒤에서. 끝나면 다음 요청에 반영된다
+        if not refreshing and os.environ.get("MAH_USAGE_REFRESH") != "0" and hasattr(gate, "refresh"):
+            t = asyncio.create_task(asyncio.to_thread(gate.refresh, path, ["claude", "codex", "gemini"], now))
+            refreshing.add(t); t.add_done_callback(refreshing.discard)
+        return JSONResponse(summarize(path, now, gate))
 
     async def tab_list(request):
         counts = (await asyncio.to_thread(board, tasks, None, datetime.now(), set()))["counts"]
