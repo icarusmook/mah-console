@@ -100,7 +100,7 @@ function toggleDebug() {
   dbg.style.cssText = "position:fixed;right:8px;top:48px;z-index:99;background:#000d;color:#9f9;font:11px Consolas,monospace;padding:6px;pointer-events:none;max-width:460px;white-space:pre-wrap";
   document.body.append(dbg);
   dbgLines.length = 0;
-  dbgLog("키 진단 켜짐 (F9로 끔)");
+  dbgLog("키 진단 켜짐 (F9로 끔) 버전 v4-queue");
 }
 window.addEventListener("keydown", (e) => { if (e.code === "F9") { e.preventDefault(); toggleDebug(); } }, {capture: true});
 const hex = (d) => [...d].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join(" ");
@@ -156,12 +156,12 @@ function makeSession(key) {
   for (const ev of ["compositionstart", "compositionend"]) term.textarea.addEventListener(ev, (e) => dbgLog(`${ev} "${e.data || ""}"`));
   // 입력기가 확정한 글자는 xterm이 한 박자(실측 약 30ms) 늦게 내보낸다. 확정이 났는데 아직 안 나간 동안(s.commit)은 특수 키를 보내지 않고 기다린다
   term.textarea.addEventListener("compositionend", (e) => { if (e.data) s.commit = true; });
+  s.queue = [];
+  const flushQueue = () => { s.commit = false; for (const q of s.queue.splice(0)) emit(q, 0); };
   function afterCommit(d) {
-    const t0 = performance.now();
-    (function wait() {
-      if (!s.commit || performance.now() - t0 > 200) { s.commit = false; emit(d, 0); }   // 200ms 넘게 안 나가면 그냥 보낸다
-      else setTimeout(wait, 5);
-    })();
+    if (!s.commit) return emit(d, 0);
+    s.queue.push(d);                                // 확정 글자를 내보내는 onData가 이 키들을 바로 이어서 내보낸다(순서는 emit이 보장)
+    setTimeout(() => { if (s.queue.length) flushQueue(); }, 200);   // 200ms 넘게 글자가 안 나오면 그냥 보낸다
   }
   // 입력은 모두 이 한 줄로 내보내고, 늦춘 키(위 later)가 대기 중이면 그 뒤 입력도 같이 늦춰 순서를 지킨다
   let free = 0;
@@ -177,7 +177,7 @@ function makeSession(key) {
     e.preventDefault(); e.stopPropagation();
     if (s.ws && s.ws.readyState === 1) s.ws.send(enc.encode("\x1bv"));
   }, true);
-  term.onData((d) => { s.commit = false; emit(d, 0); });
+  term.onData((d) => { emit(d, 0); flushQueue(); });
   s.resize = () => {
     if (box.hidden || document.body.classList.contains("noconsole")) return;
     fit.fit();
