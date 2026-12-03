@@ -1,6 +1,6 @@
 # mah-console P3 — 검토 대기함·자동 처리 탭·알림 Action Plan History
 
-- 문서 상태: 승인됨 · P3a 구현 중
+- 문서 상태: 승인됨 · P3a·P3b 구현 완료
 - 버전: 1.0.0
 - 승인: 2026-12-04 (사용자 "기본안대로 진행하자" — P3-D5 Enter는 사람이, P3-D6 브라우저 알림)
 - 이전 판: `old/mah-console_P3_대기함피드_Action_Plan_Draft_v0.1.0.md`
@@ -93,7 +93,7 @@
 - [x] p3-A2 `/api/feed`·`/act` + 테스트(문장 표, 거부 3종, 쓰기는 해당 탭 콘솔 하나)
 - [x] p3-A3 📥·🧾 화면, 알림
 - [x] p3-A4 하네스 orchestrator-rules 한 줄
-- [ ] p3-A5 실제 앱 확인: 가짜가 아닌 실제 `human` 항목 하나(5b ra-A7 실측에서 나오는 것 또는 `feed.sh human` 시험 항목)로 버튼 → 오케스트레이터 처리 → 항목 사라짐
+- [x] p3-A5 (2026-12-04 실제 land-blocked 항목 → 버튼·Enter → 탭 오케스트레이터 재반영 a911e8f·resolved, 항목 사라짐) 실제 앱 확인: 가짜가 아닌 실제 `human` 항목 하나(5b ra-A7 실측에서 나오는 것 또는 `feed.sh human` 시험 항목)로 버튼 → 오케스트레이터 처리 → 항목 사라짐
 - [x] p3-B1~B3 (P3b) 규칙·권한 보기, `_extra` 추가 편집, 5b 사전 승인 추가·철회
 
 ## 5. 진행 기록
