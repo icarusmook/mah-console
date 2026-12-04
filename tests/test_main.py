@@ -84,7 +84,8 @@ def test_git_bash_finds_bin_bash_above_git(tmp_path, monkeypatch):
 def test_session_limit_from_harness_policy_and_fallback(monkeypatch):
     from mah_console import usage
     from mah_console.__main__ import session_limit
-    assert session_limit(r"D:\AI\multiagent-harness") == 2
+    expected = usage.load_gate(r"D:\AI\multiagent-harness").FULL_POLICY["sessions"]["max_concurrent"]  # 기본 2, _local이 덮어씀
+    assert session_limit(r"D:\AI\multiagent-harness") == expected
     def broken(harness):
         raise RuntimeError("정책 오류")
     monkeypatch.setattr(usage, "load_gate", broken)

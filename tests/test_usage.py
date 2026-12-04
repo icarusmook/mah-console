@@ -49,8 +49,9 @@ def test_ok_and_71_is_still_ok(tmp_path, gate):
 
 
 def test_stop_names_window(tmp_path, gate):
-    v = by_name(summarize(write(tmp_path, sample(claude7=86)), NOW, gate))
-    assert v["Claude"]["state"] == "stop" and v["Claude"]["label"] == "● 중지 · 7d 86%"
+    pct = int(gate.RESOURCE_WAIT_THRESHOLD) + 1   # 기준은 하네스 정책(_local 덮어쓰기 포함)에서 — 기본 85
+    v = by_name(summarize(write(tmp_path, sample(claude7=pct)), NOW, gate))
+    assert v["Claude"]["state"] == "stop" and v["Claude"]["label"] == f"● 중지 · 7d {pct}%"
 
 
 def test_stale(tmp_path, gate):
