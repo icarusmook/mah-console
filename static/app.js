@@ -1,5 +1,5 @@
 // mah-console 화면 동작: 사용량 막대, 프로젝트 탭(탭마다 오케스트레이터 콘솔), 검토 대기함·자동 처리 내역(P3), 작업 보드 5초 갱신, 파라미터(P2), PowerShell, 예약 시작 토글, 콘솔 숨기기, 경계선, 테마.
-const COLORS = {Claude: "var(--claude)", Codex: "var(--codex)", Gemini: "var(--gemini)"};
+const COLORS = {Claude: "var(--claude)", Codex: "var(--codex)", Gemini: "var(--gemini)", Local: "var(--local)"};
 const $ = (id) => document.getElementById(id);
 
 // 접속 토큰: 시작 URL의 ?t=를 이 출처(포트별)의 저장소에 두고 주소창에서 지운다. 쿠키는 쓰지 않는다(포트를 가리지 않아서).
@@ -50,7 +50,7 @@ function vendorEl(v) {
       bar.append(fill);
     }
     bar.append(el("span", "", w.label + ":" + (w.pct === null ? "—" : w.pct + "%")));
-    g.append(bar, el("div", "greset", w.pct === null ? (v.note || "") : w.reset + " · " + w.remain));
+    g.append(bar, el("div", "greset", w.text || (w.pct === null ? (v.note || "") : w.reset + " · " + w.remain)));
     d.append(g);
   }
   return d;
@@ -568,7 +568,7 @@ loadUsage();
 setInterval(loadUsage, 30000);
 loadTabs();
 loadSessions();
-setInterval(() => { loadTabs(); loadBoard(); loadSessions(); loadFeed(); }, 5000);
+setInterval(() => { loadTabs(); loadBoard(); loadSessions(); loadFeed(); if (!$("vroles").hidden) loadLocal(); }, 5000);
 
 // 검토 대기함·자동 처리 내역(P3-D1~D7). 피드 문자열은 textContent로만 넣는다(FD-D9)
 let feedTag = null, feedMsg = {};
@@ -651,8 +651,56 @@ document.querySelectorAll("nav [data-view]").forEach((b) => b.onclick = () => {
   if (b.dataset.view === "vinbox" || b.dataset.view === "vfeed") { feedTag = null; loadFeed(); }
   if (b.dataset.view === "vfeed") loadRules();
   if (b.dataset.view === "vparams") loadParams();
-  if (b.dataset.view === "vroles") loadAssign();
+  if (b.dataset.view === "vroles") { loadAssign(); loadLocal(); }
 });
+
+// 로컬 LLM 서버 관리(P5): 예산 막대와 모델별 ▶·■. 판정은 서버(하네스 local_http 기준)가 한다
+const lport = {};
+async function loadLocal() {
+  const r = await api("/api/local");
+  if (!r.ok) { $("lmodels").replaceChildren(el("p", "note", "로컬 LLM 관리 꺼짐")); return; }
+  const L = await r.json(), total = L.ram.total_gb || 1;
+  const size = Object.fromEntries(L.models.map((m) => [m.name, m.size_gb]));
+  const starting = L.servers.some((s) => s.owner === "mah" && s.state === "starting");  // 잠금을 쥔 게 우리 시작이면
+  const segs = L.servers.map((s) => {
+    const d = el("div", "", `${s.model} :${s.port}`);
+    d.style.width = ((size[s.model] || 0) / total * 100) + "%";
+    d.style.background = s.owner === "mah" ? "var(--local)" : "#a78bfa";
+    d.title = `${s.model} :${s.port} · ${({mah: "여기서 띄움", harness: "하네스가 띄움", external: "외부"})[s.owner]}`;
+    return d;
+  });
+  const other = Math.max(0, total - L.ram.avail_gb - L.servers.reduce((a, s) => a + (size[s.model] || 0), 0));
+  const o = el("div", "", "기타 사용");
+  o.style.width = (other / total * 100) + "%";
+  o.style.background = "var(--muted)";
+  $("lmem").replaceChildren(...segs, o, el("div", "free", `여유 ${L.ram.avail_gb} · 예산 ${L.budget_gb} / 전체 ${L.ram.total_gb}GiB`));
+  $("lmodels").replaceChildren(...L.models.map((m) => {
+    const row = el("div", "lrow");
+    row.append(el("b", "", m.name), el("span", "badge", m.size_gb + "GiB"));
+    if (m.harness) row.append(el("span", "badge", "하네스 모델"));
+    for (const s of L.servers.filter((s) => s.model === m.name)) {
+      const tag = `:${s.port}` + (s.port === L.harness_port ? " (하네스가 씀)" : "");
+      if (s.owner !== "mah") row.append(el("span", "why", `구동 중 ${tag} · ${s.owner === "harness" ? "하네스가 띄움" : "외부"}`));
+      else if (s.state === "starting") row.append(el("span", "why", `⏳ 시작 중 ${tag}`));
+      else { const b = el("button", "btn", `■ 중지 ${tag}`); b.onclick = () => localAct("stop", {port: s.port}); row.append(b); }
+    }
+    const port = Object.assign(el("input", "btn"), {type: "number", value: lport[m.name] ?? m.port, min: 1024, max: 65535});
+    port.oninput = () => { lport[m.name] = port.value; };  // 5초 다시 그리기에 입력값을 잃지 않게
+    const go = el("button", "btn", "▶ 시작");
+    go.disabled = !m.fits || L.busy;
+    go.onclick = () => localAct("start", {model: m.name, port: Number(port.value)});
+    row.append(port, go);
+    if (!m.fits) row.append(el("span", "why", `예산 부족(필요 ${m.need_gb}GiB)`));
+    else if (L.busy) row.append(el("span", "why", starting ? "다른 서버 시작 중 — 끝나면 가능" : "하네스 호출 중 — 끝나면 가능"));
+    if (L.errors[m.name]) row.append(el("span", "err", L.errors[m.name]));
+    return row;
+  }));
+}
+async function localAct(act, body) {
+  const r = await api("/api/local/" + act, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)});
+  $("lmsg").textContent = r.ok ? "" : "⚠ " + ((await r.json()).error || r.status);
+  loadLocal();
+}
 
 // 파라미터: 폼 값(form)과 저장된 값(p.items[].value)의 차이를 diff로 보여 주고, 저장은 하네스 판정에 맡긴다
 let p = null, form = {};

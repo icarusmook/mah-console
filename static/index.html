@@ -66,7 +66,11 @@
     <h4>저장 전 변경</h4>
     <div id="adiff"></div>
     <div class="pact"><button class="btn primary" id="asave" disabled>배정 저장</button> <button class="btn" id="areload">다시 불러오기</button> <span id="amsg"></span></div>
-    <p class="note">하네스 검사기가 판정한다(지원 레벨, reviewer는 오케스트레이터와 다른 벤더 등) — 거부되면 파일은 원래대로. 소진 시 대체·라우팅 추천·로컬 LLM 구동은 하네스 6·8단계 뒤.</p>
+    <p class="note">하네스 검사기가 판정한다(지원 레벨, reviewer는 오케스트레이터와 다른 벤더 등) — 거부되면 파일은 원래대로. 소진 시 대체·라우팅 추천은 하네스 6·8단계 뒤.</p>
+    <h3>🖥️ 로컬 LLM 메모리 예산 <span id="lmsg"></span></h3>
+    <div class="mem" id="lmem"></div>
+    <div id="lmodels"></div>
+    <p class="note">예산 = 지금 여유 RAM − 여유분. 넘치는 모델은 시작하지 않는다. 하네스는 :8801만 쓴다 — 거기 하네스 모델을 띄워 두면 local 호출이 모델 싣는 시간을 건너뛴다. 하네스 호출 중에는 시작·중지가 막힌다. mah-console을 끄면 여기서 띄운 서버도 꺼진다.</p>
    </div>
    <div id="vparams" hidden>
     <h2>🎚️ 파라미터 <span class="badge">전역 · 하네스 _local/overrides.json</span></h2>
