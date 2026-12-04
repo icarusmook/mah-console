@@ -426,12 +426,95 @@ function cardEl(c) {
   d.append(meta);
   for (const a of c.agents) {
     const r = el("div", "agent");
-    r.append(el("span", "dot " + a.state), el("b", "", a.role),
-      el("span", "last", (a.state === "result" ? "결과 있음" : "실행 중 또는 대기") + (a.tag ? " · " + a.tag : "")));
+    r.append(el("span", "dot " + a.state), el("b", "", a.role));
+    if (a.stalled_min !== null && a.stalled_min !== undefined) r.append(el("span", "stall", `⏸ ${a.stalled_min}분째 멈춤`));
+    r.append(el("span", "last", a.last || ((a.state === "result" ? "결과 있음" : "실행 중 또는 대기") + (a.tag ? " · " + a.tag : ""))));
     d.append(r);
   }
   if (c.last) d.append(el("div", "last", c.last));
-  d.onclick = () => showDetail(c.name);
+  d.onclick = () => openStream(c.name);
+  return d;
+}
+
+// 에이전트 스트림(P4-D2·D3·D7): 열려 있는 동안만 2초마다 새 줄을 받아 붙인다
+const ICON = {msg: "💬 ", done: "✅ ", info: "ℹ ", error: "⚠ ", hide: "· ", raw: "? "};
+let S = null;
+function openStream(name) {
+  closeStream();
+  S = {name, files: {}, role: "", timer: null};
+  $("stitle").textContent = name;
+  $("sbody").replaceChildren();
+  $("sroles").replaceChildren();
+  $("vboard").classList.add("streaming");
+  $("stream").hidden = false;
+  pollStream();
+}
+function closeStream() {
+  if (S) clearTimeout(S.timer);
+  S = null;
+  $("stream").hidden = true;
+  $("vboard").classList.remove("streaming");
+}
+$("sclose").onclick = closeStream;
+$("sdetail").onclick = () => { const n = S && S.name; closeStream(); if (n) showDetail(n); };
+$("shidden").onchange = () => $("sbody").classList.toggle("showhidden", $("shidden").checked);
+
+function startTime(fname) {  // 시도 id 앞의 UTC 시각(YYYYMMDDTHHMMSSZ) → 현지 시각
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/.exec(fname);
+  return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])).toLocaleString("ko-KR") : fname;
+}
+function roleTabs() {
+  const roles = [...new Set(Object.values(S.files).map((f) => f.role))];
+  $("sroles").replaceChildren(...["", ...roles].map((r) => {
+    const b = el("button", "btn" + (S.role === r ? " on" : ""), r || "전체");
+    b.onclick = () => { S.role = r; roleTabs(); };
+    return b;
+  }));
+  for (const sec of $("sbody").children) sec.hidden = !!S.role && sec.dataset.role !== S.role;
+}
+async function pollStream() {
+  const cur = S;
+  const since = Object.fromEntries(Object.entries(cur.files).map(([n, f]) => [n, f.offset]));
+  let more = false;
+  try {
+    const r = await api(`/api/stream/${encodeURIComponent(cur.name)}?since=${encodeURIComponent(JSON.stringify(since))}`);
+    if (cur !== S) return;
+    if (r.ok) {
+      const body = $("sbody"), atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+      let added = false;
+      for (const f of (await r.json()).files) {
+        let st = cur.files[f.name];
+        if (!st) {
+          st = cur.files[f.name] = {role: f.role, offset: 0, sec: el("div"), delta: null};
+          st.sec.dataset.role = f.role;
+          st.sec.append(el("div", "fh", `── ${f.role} · ${startTime(f.name)}`));
+          body.append(st.sec);
+          added = true;
+        }
+        st.offset = f.offset;
+        if (f.offset < f.size) more = true;   // 256KB씩 — 남은 것은 바로 이어 받는다
+        for (const e of f.entries) appendEntry(st, e);
+      }
+      if (added) roleTabs();
+      if (atEnd) body.scrollTop = body.scrollHeight;   // 위로 올려 읽는 중이면 따라가지 않는다
+    }
+  } finally {
+    if (cur === S) cur.timer = setTimeout(pollStream, more ? 50 : 2000);
+  }
+}
+function appendEntry(st, e) {
+  if (e.k === "delta") {  // 조각(agy·local)은 한 줄로 이어 붙인다
+    if (!st.delta) { st.delta = el("div", "k-delta", "✍ "); st.sec.append(st.delta); }
+    st.delta.textContent += e.s;
+    return;
+  }
+  if (e.k === "hide" && st.delta) return st.sec.append(row(e));  // 숨은 줄은 조각 이어 붙이기를 끊지 않는다
+  st.delta = null;
+  st.sec.append(row(e));
+}
+function row(e) {
+  const d = el("details", "k-" + e.k), s = el("summary", "", (ICON[e.k] || "") + (e.s || e.r.slice(0, 160)));
+  d.append(s, el("pre", "", e.r));
   return d;
 }
 

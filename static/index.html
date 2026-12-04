@@ -46,7 +46,13 @@
     <h2>🗂️ 작업 보드 <span class="scope" id="scope"></span> <span class="badge" id="bstamp"></span></h2>
     <div id="warnings"></div>
     <div class="kanban" id="kanban"></div>
-    <p class="note">읽기 전용 — 상태 변경은 오케스트레이터가 log 기준으로 한다. 카드를 누르면 task.md·log.md 원문.</p>
+    <p class="note">읽기 전용 — 상태 변경은 오케스트레이터가 log 기준으로 한다. 카드를 누르면 에이전트 스트림(📄로 task.md·log.md 원문).</p>
+    <div id="stream" hidden>
+      <div class="shead"><button class="btn" id="sclose">← 보드</button><b id="stitle"></b>
+        <span id="sroles"></span><label class="note"><input type="checkbox" id="shidden"> 내부 줄</label>
+        <button class="btn" id="sdetail">📄 task·log</button></div>
+      <div id="sbody"></div>
+    </div>
     <div id="detail" hidden><div class="dhead"><b id="dname"></b><button class="btn" id="dclose">닫기</button></div>
       <h4>task.md</h4><pre id="dtask"></pre><h4>log.md (최근 40줄)</h4><pre id="dlog"></pre></div>
    </div>
