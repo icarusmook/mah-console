@@ -23,7 +23,7 @@ class NoCacheStatic(StaticFiles):
         response.headers["Cache-Control"] = "no-cache"
         return response
 
-from mah_console import assign, feed, params, rules, stream
+from mah_console import assign, feed, local as local_mod, params, rules, stream
 from mah_console.board import board, etag, task_dir, task_text
 from mah_console.usage import load_gate, summarize
 
@@ -153,7 +153,7 @@ async def _json_body(request):
 
 
 def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=None, assign_check=None, refresh=None,
-              feed_dir=None):
+              feed_dir=None, local=None):
     """tabs: 프로젝트 탭(Tabs), shell: 전역 PowerShell 콘솔, auto: 예약 시작(AutoStart, 없으면 None),
     check: 하네스 설정 검증(harness → 오류 문장|None, 없으면 파라미터 저장 불가)."""
     tasks = Path(harness) / "tasks"
@@ -181,7 +181,36 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         if not refreshing and os.environ.get("MAH_USAGE_REFRESH") != "0" and hasattr(gate, "refresh"):
             t = asyncio.create_task(asyncio.to_thread(gate.refresh, path, ["claude", "codex", "gemini"], now))
             refreshing.add(t); t.add_done_callback(refreshing.discard)
-        return JSONResponse(summarize(path, now, gate))
+        out = summarize(path, now, gate)
+        if local is not None:  # P5-D7: 상단 Local 막대
+            try:
+                out.append(await asyncio.to_thread(local.summary))
+            except Exception:
+                pass
+        return JSONResponse(out)
+
+    async def local_view(request):  # P5
+        if local is None:
+            return JSONResponse({"error": "로컬 LLM 관리 꺼짐"}, 503)
+        return JSONResponse(await asyncio.to_thread(local.state))
+
+    async def local_act(request):  # P5-D3·D6·D8: 시작은 뒤에서, 중지는 P5가 띄운 서버만
+        body = await _json_body(request)
+        if local is None:
+            return JSONResponse({"error": "로컬 LLM 관리 꺼짐"}, 503)
+        act = request.path_params["act"]
+        try:
+            if act == "start" and body and isinstance(body.get("model"), str):
+                await asyncio.to_thread(local.start, body["model"], body.get("port"))
+            elif act == "stop" and body:
+                await asyncio.to_thread(local.stop, body.get("port"))
+            else:
+                return JSONResponse({"error": "start{model,port} 또는 stop{port}"}, 400)
+        except local_mod.Invalid as e:
+            return JSONResponse({"error": str(e)}, 400)
+        except local_mod.Busy as e:
+            return JSONResponse({"error": str(e)}, 409)
+        return JSONResponse({"ok": True})
 
     async def tab_list(request):
         counts = (await asyncio.to_thread(board, tasks, None, datetime.now(), set()))["counts"]
@@ -359,6 +388,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
                             Route("/api/tabs/{tid}", tab_close, methods=["DELETE"]),
                             Route("/api/board", board_view), Route("/api/task/{name}", task_view),
                             Route("/api/stream/{name}", stream_view),
+                            Route("/api/local", local_view), Route("/api/local/{act}", local_act, methods=["POST"]),
                             Route("/api/autostart", autostart, methods=["POST"]),
                             Route("/api/params", params_view), Route("/api/params", params_save, methods=["POST"]),
                             Route("/api/assign", assign_view), Route("/api/assign", assign_save, methods=["POST"]),

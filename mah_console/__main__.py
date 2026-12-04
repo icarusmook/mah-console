@@ -106,6 +106,7 @@ def main():
     from mah_console import assign, params
     from mah_console.autostart import AutoStart, scheduler_next
     from mah_console.console import Console
+    from mah_console.local import Local
     from mah_console.sessions import Adopter
     from mah_console.server import build_app
     from mah_console.tabs import Tabs
@@ -127,6 +128,14 @@ def main():
         if not bash:
             raise OSError("Git Bash를 찾을 수 없음(MAH_BASH로 지정)")
         return scheduler_next(bash, args.harness)
+    try:  # P5: 로컬 LLM 서버 관리. 지난번 비정상 종료로 남은 우리 서버부터 끈다(P5-D5)
+        local = Local(args.harness, assign.state_dir() / "local-servers.json", own_port=port)
+        killed = local.reap()
+        if killed:
+            print(f"mah-console: 지난번에 남은 로컬 서버 정리 {killed}", flush=True)
+    except Exception as e:  # 하네스 local_http가 없거나 깨짐 — P5만 끈다
+        print(f"mah-console: 로컬 LLM 관리 꺼짐({e})", file=sys.stderr)
+        local = None
     auto = AutoStart(tabs, next_task, tasks)
     adopter = Adopter(tabs, tasks)
 
@@ -149,9 +158,11 @@ def main():
         check = (lambda h: params.validate(h, bash, sys.executable)) if bash else None
         make_server(build_app(args.harness, token, port, tabs, shell_console, auto, check, adopter,
                               assign_check=lambda h: assign.check(h, sys.executable),
-                              refresh=lambda h: assign.refresh(h, sys.executable))).run(sockets=[sock])
+                              refresh=lambda h: assign.refresh(h, sys.executable), local=local)).run(sockets=[sock])
     finally:
         tabs.stop_all()
+        if local:
+            local.stop_all()  # P5-D5: mah-console과 함께 끈다
         shell_console.stop()
 
 

@@ -271,3 +271,49 @@ def test_rules_api(tmp_path, monkeypatch):  # P3-D8: 쓰기는 검증기가 있�
     c2 = mk(None)
     c2.headers.update({HEADER: TOKEN, "origin": ORIGIN})
     assert c2.post("/api/rules/guard", json={"key": "sensitive_paths_extra", "values": [], "base_hash": ""}).status_code == 503
+
+
+class FakeLocal:  # P5 API 배선만 본다 — 판정은 test_local.py
+    def __init__(self):
+        self.calls = []
+
+    def state(self):
+        return {"models": [], "servers": []}
+
+    def summary(self):
+        return {"name": "Local", "state": "ok", "label": "● 대기", "windows": []}
+
+    def start(self, model, port):
+        from mah_console import local
+        self.calls.append(("start", model, port))
+        if model == "big":
+            raise local.Invalid("예산 부족")
+        if model == "busy":
+            raise local.Busy("하네스 호출 중")
+
+    def stop(self, port):
+        from mah_console import local
+        self.calls.append(("stop", port))
+        if port != 8801:
+            raise local.Invalid("우리 서버 아님")
+
+
+def test_local_api(tmp_path, monkeypatch):  # P5-D3·D6·D7
+    monkeypatch.setenv("MAH_USAGE_REFRESH", "0")
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: Console(["cmd"], cwd="."), lambda: 1, lambda: [])
+    fake = FakeLocal()
+    c = TestClient(build_app(r"D:\AI\multiagent-harness", TOKEN, 8000, tabs, Console(["cmd"], cwd="."), local=fake),
+                   base_url=ORIGIN)
+    c.headers.update({HEADER: TOKEN, "origin": ORIGIN})
+    assert c.get("/api/local").json() == {"models": [], "servers": []}
+    assert c.get("/api/usage").json()[-1]["name"] == "Local"
+    assert c.post("/api/local/start", json={"model": "qwen3.5-9b", "port": 8801}).status_code == 200
+    assert c.post("/api/local/start", json={"model": "big", "port": 8802}).status_code == 400
+    assert c.post("/api/local/start", json={"model": "busy", "port": 8802}).status_code == 409
+    assert c.post("/api/local/start", json={"model": 3}).status_code == 400
+    assert c.post("/api/local/stop", json={"port": 8801}).status_code == 200
+    assert c.post("/api/local/stop", json={"port": 9999}).status_code == 400
+    assert ("start", "qwen3.5-9b", 8801) in fake.calls and ("stop", 8801) in fake.calls
+    bare = TestClient(c.app, base_url=ORIGIN)
+    assert bare.post("/api/local/stop", json={"port": 8801}, headers={HEADER: TOKEN}).status_code == 403  # Origin 없음
+    tabs.stop_all()
