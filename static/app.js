@@ -789,17 +789,22 @@ async function loadAssign() {
   if (A.error) amsg("⚠ " + A.error, "bad");
   renderAssign();
 }
+const shortVer = (id) => id.replace(/^claude-[a-z]+-/, "").replace(/-/g, ".");  // claude-opus-5-5 → 5.5
 function card(m, inSlot) {
   const c = el("div", "model" + (m.assignable && !m.gone ? "" : " off") + (m.gone ? " gone" : ""));
   const dot = el("span", "vdot");
   dot.style.background = `var(--${m.vendor})`;
   c.append(dot, el("span", "", inSlot ? `${workerOf(inSlot, m.vendor)} · ${m.id}` : m.id));
+  if (m.resolves_to) c.append(el("span", "badge", "→ " + shortVer(m.resolves_to)));  // 별칭이 가리키는 버전
+  if (m.newer_seen) c.append(el("span", "badge newver", "⚠ 새 버전 " + shortVer(m.seen.id)));
   if (!inSlot) {
     if (m.new) c.append(el("span", "badge", "NEW"));
     if (m.gone) c.append(el("span", "badge", "중단"));
     if (m.size_gb) c.append(el("span", "badge", m.size_gb + "GB"));
   }
-  c.title = m.gone ? "목록에서 사라진 모델" : !m.assignable ? "배정 대상 아님(다른 경로 전용이거나 로컬 백엔드 전)" : m.name;
+  c.title = (m.gone ? "목록에서 사라진 모델" : !m.assignable ? (m.via === "claude" ? m.name : "배정 대상 아님(다른 경로 전용이거나 로컬 백엔드 전)") : m.name) +
+    (m.resolves_to ? "\n목록 기준 " + m.resolves_to + " · " + (m.seen ? "최근 실제 호출 " + m.seen.id + " (" + new Date(m.seen.at).toLocaleDateString("ko-KR") + ")" : "아직 호출 기록 없음") +
+      (m.newer_seen ? "\n목록보다 새 버전이 실제로 쓰임 — 하네스 _shared/defaults/models.json 갱신 필요" : "") : "");
   if (m.assignable && !m.gone && !inSlot) {
     c.draggable = true;
     c.ondragstart = () => { dragId = m.id; };
@@ -809,7 +814,7 @@ function card(m, inSlot) {
 function renderAssign() {
   // 오케스트레이터: Claude Code 별칭만(P2B-D6)
   const sel = $("orch");
-  const opts = [["", "기본 모델"], ...A.models.filter((m) => m.via === "claude" && !m.gone).map((m) => [m.id, m.id])];
+  const opts = [["", "기본 모델"], ...A.models.filter((m) => m.via === "claude" && !m.gone).map((m) => [m.id, m.resolves_to ? `${m.id} → ${m.resolves_to}` : m.id])];
   sel.replaceChildren(...opts.map(([v, t]) => { const o = el("option", "", t); o.value = v; return o; }));
   sel.value = aform.orchestrator || "";
   sel.onchange = () => { aform.orchestrator = sel.value || null; renderAssign(); };

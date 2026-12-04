@@ -51,7 +51,9 @@ def _models(harness, now):
                     "levels": m.get("levels") or [], "default_level": m.get("default_level"),
                     "assignable": bool(m.get("assignable")), "gone": m.get("gone_since") is not None,
                     "size_gb": m.get("size_gb"), "new": seen > first and seen >= cutoff,
-                    "older": m["_major"] is not None and m["_major"] < newest[m["_family"]]})
+                    "older": m["_major"] is not None and m["_major"] < newest[m["_family"]],
+                    # Claude 별칭: 목록 기준 버전과 실제 호출에서 본 가장 새 버전(하네스 models.py)
+                    "resolves_to": m.get("resolves_to"), "seen": m.get("seen"), "newer_seen": bool(m.get("newer_seen"))})
     return out, data.get("collected_at")
 
 

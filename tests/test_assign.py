@@ -15,7 +15,8 @@ HARNESS = Path(r"D:\AI\multiagent-harness")
 NOW = datetime(2026, 11, 30, tzinfo=timezone.utc)
 MODELS = {"collected_at": "2026-11-30T00:00:00Z", "models": [
     {"vendor": "claude", "via": "claude", "id": "opus", "levels": ["low", "medium", "high"], "default_level": "medium",
-     "assignable": True, "first_seen": "2026-11-01T00:00:00Z", "gone_since": None},
+     "assignable": True, "first_seen": "2026-11-01T00:00:00Z", "gone_since": None, "resolves_to": "claude-opus-5-5",
+     "seen": {"id": "claude-opus-5-6", "at": "2026-12-04T00:00:00Z"}, "newer_seen": True},
     {"vendor": "claude", "via": "agy", "id": "claude-opus-4-6-thinking", "levels": [], "assignable": False,
      "first_seen": "2026-11-01T00:00:00Z", "gone_since": None},
     {"vendor": "codex", "via": "codex", "id": "gpt-6.2-sol", "levels": ["low", "medium"], "default_level": "low",
@@ -56,6 +57,9 @@ def test_state_marks_new_older_gone_and_empty_record(h):
     assert by["gpt-5.6-luna"]["older"] and not by["gpt-6.2-sol"]["older"]  # 같은 계열에서 주 버전이 낮으면 이전 세대
     assert by["gemini-3.1-pro"]["gone"] and not by["claude-opus-4-6-thinking"]["assignable"]
     assert (s["hash"], s["slots"], s["orchestrator"]) == ("", {}, None)
+    # 별칭 버전 표시: 목록 기준·실제 호출에서 본 버전을 화면까지 넘긴다(없는 모델은 None·False)
+    assert (by["opus"]["resolves_to"], by["opus"]["seen"]["id"], by["opus"]["newer_seen"]) ==         ("claude-opus-5-5", "claude-opus-5-6", True)
+    assert (by["gpt-6.2-sol"]["resolves_to"], by["gpt-6.2-sol"]["seen"], by["gpt-6.2-sol"]["newer_seen"]) == (None, None, False)
 
 
 def test_save_fills_worker_and_harness_accepts(h):
