@@ -76,7 +76,7 @@
 - [x] 내역 항목에 적용된 규칙과 되돌리기 버튼(콘솔을 거쳐 전달)을 붙인다.
 - [x] 알림: 검토 대기함에 항목이 들어올 때만 Windows 토스트를 보낸다. → 브라우저 Notification API로 바꿈(P3-D6, 의존성 없음)
 
-## P4 — 에이전트 실시간 스트림 (Lv2: [`p4-agent-stream`](Lv2_Docs/p4-agent-stream/mah-console_P4_스트림_Action_Plan_Draft_v0.1.0.md) 초안)
+## P4 — 에이전트 실시간 스트림 (Lv2: [`p4-agent-stream`](Lv2_Docs/p4-agent-stream/mah-console_P4_스트림_Action_Plan_History_v1.0.0.md))
 
 하네스 전제: 8단계 stream-json과 이벤트 기록.
 
