@@ -189,6 +189,23 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
                 pass
         return JSONResponse(out)
 
+    forcing = set()
+
+    async def usage_refresh(request):  # "지금 갱신": 새 값이어도 세 벤더 수집기를 돌리고 끝나면 돌려준다(20초 남짓)
+        if forcing:
+            return JSONResponse({"error": "이미 갱신 중"}, 409)
+        try:
+            gate = load_gate(harness)
+        except RuntimeError as e:
+            return JSONResponse({"error": str(e)}, 500)
+        forcing.add(1)
+        try:
+            await asyncio.to_thread(gate.refresh, Path(harness) / "_shared" / "usage.json", ["claude", "codex", "gemini"],
+                                    datetime.now(timezone.utc), force=True)
+        finally:
+            forcing.clear()
+        return JSONResponse({"ok": True})
+
     async def local_view(request):  # P5
         if local is None:
             return JSONResponse({"error": "로컬 LLM 관리 꺼짐"}, 503)
@@ -383,7 +400,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
     async def tab_ws(ws):
         await tab_handler(ws.path_params["tid"])(ws)
 
-    app = Starlette(routes=[Route("/", index), Route("/api/usage", usage),
+    app = Starlette(routes=[Route("/", index), Route("/api/usage", usage), Route("/api/usage/refresh", usage_refresh, methods=["POST"]),
                             Route("/api/tabs", tab_list), Route("/api/tabs", tab_add, methods=["POST"]),
                             Route("/api/tabs/{tid}", tab_close, methods=["DELETE"]),
                             Route("/api/board", board_view), Route("/api/task/{name}", task_view),

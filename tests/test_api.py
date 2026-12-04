@@ -317,3 +317,22 @@ def test_local_api(tmp_path, monkeypatch):  # P5-D3·D6·D7
     bare = TestClient(c.app, base_url=ORIGIN)
     assert bare.post("/api/local/stop", json={"port": 8801}, headers={HEADER: TOKEN}).status_code == 403  # Origin 없음
     tabs.stop_all()
+
+
+def test_usage_refresh_now(tmp_path, monkeypatch):  # "지금 갱신": 새 값이어도 세 벤더를 모은다(force)
+    from mah_console import server
+    seen = []
+
+    class Gate:
+        @staticmethod
+        def refresh(path, vendors, now, force=False):
+            seen.append((vendors, force))
+
+    monkeypatch.setattr(server, "load_gate", lambda harness: Gate)
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: Console(["cmd"], cwd="."), lambda: 1, lambda: [])
+    c = TestClient(build_app(r"D:\AI\multiagent-harness", TOKEN, 8000, tabs, Console(["cmd"], cwd=".")), base_url=ORIGIN)
+    c.headers.update({HEADER: TOKEN, "origin": ORIGIN})
+    assert c.post("/api/usage/refresh").json() == {"ok": True}
+    assert seen == [(["claude", "codex", "gemini"], True)]
+    assert TestClient(c.app, base_url=ORIGIN).post("/api/usage/refresh", headers={HEADER: TOKEN}).status_code == 403
+    tabs.stop_all()

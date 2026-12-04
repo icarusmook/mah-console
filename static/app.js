@@ -566,6 +566,15 @@ setConsoleVisible(!hidden);
 try { if (localStorage.getItem("mah.left.hidden") === "1" && !hidden) setLeftVisible(false); } catch (e) {}
 loadUsage();
 setInterval(loadUsage, 30000);
+$("unow").onclick = async () => {  // 사람이 누른 즉시 수집(force) — 끝나면 막대를 다시 그린다
+  const b = $("unow");
+  b.disabled = true; b.textContent = "⏳ 갱신 중";
+  try {
+    const r = await api("/api/usage/refresh", {method: "POST"});
+    if (!r.ok) $("updated").textContent = "⚠ " + ((await r.json()).error || r.status);
+    else await loadUsage();
+  } finally { b.disabled = false; b.textContent = "🔄 지금 갱신"; }
+};
 loadTabs();
 loadSessions();
 setInterval(() => { loadTabs(); loadBoard(); loadSessions(); loadFeed(); if (!$("vroles").hidden) loadLocal(); }, 5000);
