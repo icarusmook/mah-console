@@ -85,7 +85,7 @@
 - [x] 카드의 한 줄 상태를 스트림의 마지막 이벤트로 바꾼다.
 - [x] 스트림이 멈추면(일정 시간 이벤트 없음) 카드에 표시한다.
 
-## P5 — 로컬 LLM 서버 관리 (Lv2: `p5-local-llm`)
+## P5 — 로컬 LLM 서버 관리 (Lv2: [`p5-local-llm`](Lv2_Docs/p5-local-llm/mah-console_P5_로컬LLM_Action_Plan_History_v1.0.0.md))
 
 하네스 전제: 8단계 http 백엔드.
 
