@@ -57,6 +57,27 @@ def test_board_etag_and_task_text(env):
     assert c.get("/api/task/..").status_code == 404 and c.get("/api/task/nope").status_code == 404
 
 
+def test_stream_api_and_card_line(env, tmp_path):  # P4-D2·D4
+    c, _, _ = env
+    ev = tmp_path / "harness" / "tasks" / "job" / "artifacts" / "events"
+    ev.mkdir(parents=True)
+    (tmp_path / "harness" / "tasks" / "job" / "workers" / "local").mkdir(parents=True)
+    r0 = c.get("/api/board?project=a")
+    (ev / "A-local.jsonl").write_text('{"event": "model", "model": "m"}\n', encoding="utf-8")
+    r = c.get("/api/board?project=a", headers={"if-none-match": r0.headers["etag"]})
+    assert r.status_code == 200                                   # 이벤트가 붙으면 보드도 바뀐다
+    agent = r.json()["columns"]["progress"][0]["agents"][0]
+    assert agent["role"] == "local" and agent["last"] == "ℹ 모델 m" and agent["stalled_min"] is None
+    got = c.get("/api/stream/job").json()["files"][0]
+    assert got["role"] == "local" and got["entries"][0]["s"] == "모델 m"
+    since = json.dumps({"A-local.jsonl": got["offset"]})
+    assert c.get("/api/stream/job", params={"since": since}).json()["files"][0]["entries"] == []
+    assert c.get("/api/stream/..").status_code == 404 and c.get("/api/stream/nope").status_code == 404
+    for bad in ('{"../x": 0}', "[1]", "nope"):
+        assert c.get("/api/stream/job", params={"since": bad}).status_code == 400, bad
+    assert TestClient(c.app, base_url=ORIGIN).get("/api/stream/job").status_code == 401
+
+
 def test_tab_console_waits_for_start_and_respects_limit(env):
     c, tabs, limit = env
     with c.websocket_connect("/ws/console/tab/t1", headers=HDR) as ws:

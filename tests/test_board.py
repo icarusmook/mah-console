@@ -68,8 +68,8 @@ def test_columns_cards_and_warnings(tmp_path):
     assert r1["priority"] == "high" and r1["status"] == "in_progress"
     assert r1["last"] == "[2026-11-29 09:30] [WORKER_CALL] codex-main 호출"
     assert r1["elapsed_min"] == 60                                 # log 첫 줄 09:00 기준
-    assert r1["agents"] == [{"role": "codex-main", "state": "brief", "tag": "WORKER_CALL"},
-                            {"role": "gemini", "state": "result", "tag": None}]
+    assert r1["agents"] == [{"role": "codex-main", "state": "brief", "tag": "WORKER_CALL", "last": "", "stalled_min": None},
+                            {"role": "gemini", "state": "result", "tag": None, "last": "", "stalled_min": None}]
     assert cards["odd"]["warn"] and not r1["warn"]
     assert b["warnings"] == ["broken: task.md에 status 없음"]
     assert b["counts"] == {"a": {"progress": 2, "queue": 3}, "b": {"progress": 1, "queue": 0}}

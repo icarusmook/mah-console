@@ -23,8 +23,8 @@ class NoCacheStatic(StaticFiles):
         response.headers["Cache-Control"] = "no-cache"
         return response
 
-from mah_console import assign, feed, params, rules
-from mah_console.board import board, etag, task_text
+from mah_console import assign, feed, params, rules, stream
+from mah_console.board import board, etag, task_dir, task_text
 from mah_console.usage import load_gate, summarize
 
 HEADER = "x-mah-token"
@@ -213,6 +213,17 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         got = task_text(tasks, request.path_params["name"])
         return JSONResponse(got) if got else JSONResponse({"error": "없음"}, 404)
 
+    async def stream_view(request):  # P4-D2: 패널이 열려 있는 동안 화면이 2초마다 새 줄만 받아 간다
+        d = task_dir(tasks, request.path_params["name"])
+        if d is None:
+            return JSONResponse({"error": "없음"}, 404)
+        try:
+            since = json.loads(request.query_params.get("since") or "{}")
+        except ValueError:
+            since = None
+        got = await asyncio.to_thread(stream.read, d, since)
+        return JSONResponse(got) if got is not None else JSONResponse({"error": "since 형식 오류"}, 400)
+
     async def autostart(request):
         body = await _json_body(request)
         a = request.app.state.auto
@@ -347,6 +358,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
                             Route("/api/tabs", tab_list), Route("/api/tabs", tab_add, methods=["POST"]),
                             Route("/api/tabs/{tid}", tab_close, methods=["DELETE"]),
                             Route("/api/board", board_view), Route("/api/task/{name}", task_view),
+                            Route("/api/stream/{name}", stream_view),
                             Route("/api/autostart", autostart, methods=["POST"]),
                             Route("/api/params", params_view), Route("/api/params", params_save, methods=["POST"]),
                             Route("/api/assign", assign_view), Route("/api/assign", assign_save, methods=["POST"]),

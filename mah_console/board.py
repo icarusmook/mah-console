@@ -6,6 +6,8 @@ import subprocess
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from mah_console import stream
+
 NAME = re.compile(r"^[A-Za-z0-9._-]+$")
 STAMP = re.compile(r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\]")
 TAG = re.compile(r"^\[[^]]*\]\s*\[([A-Z_]+)\]")
@@ -77,11 +79,13 @@ def _card(d, text, status, now, alive):
     start = _stamp(lines[0]) if lines else None
     if start is None and re.fullmatch(r"\d{4}-\d{2}-\d{2}", _field(text, "created")):
         start = datetime.strptime(_field(text, "created"), "%Y-%m-%d")
-    agents = []
+    agents, live = [], stream.last(d)   # P4-D4·D5: 역할별 마지막 이벤트 한 줄과 멈춤
     for w in sorted(p for p in (d / "workers").glob("*") if p.is_dir()):
         tags = [TAG.match(l).group(1) for l in lines if w.name in l and TAG.match(l)]
+        ev = live.get(w.name, {})
         agents.append({"role": w.name, "state": "result" if (w / "result.md").exists() else "brief",
-                       "tag": tags[-1] if tags else None})
+                       "tag": tags[-1] if tags else None, "last": ev.get("last", ""),
+                       "stalled_min": ev.get("stalled_min") if status != "done" else None})
     return {"name": d.name, "status": status, "priority": _field(text, "priority") or "medium",
             "owner": _owner(d, alive), "warn": status not in KNOWN and not status.startswith("waiting_"),
             "elapsed_min": int((now - start).total_seconds() // 60) if start else None,
@@ -123,16 +127,23 @@ def etag(tasks):
                 st = f.stat()
                 parts.append(f"{f}:{st.st_mtime_ns}:{st.st_size}")
         parts += sorted(str(p) for p in d.glob("workers/*/*.md"))
+        parts += [f"{p}:{p.stat().st_mtime_ns}:{p.stat().st_size}" for p in sorted(d.glob("artifacts/events/*.jsonl"))]
     return f'"{hashlib.sha1(chr(10).join(parts).encode()).hexdigest()[:16]}"'
 
 
-def task_text(tasks, name):
-    """카드 원문. tasks/ 바로 아래의 폴더 이름만 받는다(P1 보안 검토)."""
+def task_dir(tasks, name):
+    """tasks/ 바로 아래의 실제 작업 폴더만 돌려준다(P1 보안 검토). 아니면 None."""
     if not NAME.match(name or "") or name in (".", ".."):
         return None
     root = Path(tasks).resolve()
     d = (root / name).resolve()
-    if d.parent != root or not (d / "task.md").is_file():
+    return d if d.parent == root and (d / "task.md").is_file() else None
+
+
+def task_text(tasks, name):
+    """카드 원문."""
+    d = task_dir(tasks, name)
+    if d is None:
         return None
     log = d / "log.md"
     return {"task": (d / "task.md").read_text(encoding="utf-8", errors="replace"),
