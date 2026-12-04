@@ -6,6 +6,8 @@ from pathlib import Path
 CAP = 256 * 1024     # 한 번에 돌려주는 파일당 최대 바이트(보안 검토 — 큰 local 스트림)
 TAIL = 4096          # 카드 한 줄은 파일 끝만 읽는다(P4-D4)
 STALL_S = 5 * 60     # 이벤트 없이 이만큼 지나면 멈춤(P4-D5)
+MAX_FILES = 200      # 작업당 보는 이벤트 파일 수(가장 최근 것) — 워커가 만든 대량 파일(레드팀 p45 B-2)
+JOURNAL_PEEK = 64 * 1024  # 저널은 앞뒤만 읽는다(시작 표시는 앞, 종료 표시는 뒤)
 ICON = {"msg": "💬 ", "done": "✅ ", "info": "ℹ ", "delta": "✍ ", "error": "⚠ "}
 
 
@@ -54,9 +56,27 @@ def summarize(line):
     return _e("hide")
 
 
-def _role(d, f):
+def _inside(d, p, sub):
+    """p가 링크·junction을 따라가도 작업 폴더의 artifacts/<sub> 바로 아래인지(레드팀 p45 B-1)."""
+    try:
+        return p.resolve().parent == (Path(d).resolve() / "artifacts" / sub)
+    except OSError:
+        return False
+
+
+def _events(d):
+    fs = [f for f in sorted((d / "artifacts" / "events").glob("*.jsonl")) if _inside(d, f, "events")]
+    return fs[-MAX_FILES:]
+
+
+def _journal(d, f):
     j = d / "artifacts" / "attempts" / f.name
-    if j.is_file():
+    return j if j.is_file() and _inside(d, j, "attempts") else None
+
+
+def _role(d, f):
+    j = _journal(d, f)
+    if j:
         try:
             return json.loads(j.open(encoding="utf-8").readline()).get("role") or "?"
         except (OSError, ValueError):
@@ -68,7 +88,7 @@ def files(d):
     """이벤트 파일 목록(이름 = 시작 시각 순)과 역할(P4-D1)."""
     d = Path(d)
     return [{"name": f.name, "role": _role(d, f), "size": f.stat().st_size}
-            for f in sorted((Path(d) / "artifacts" / "events").glob("*.jsonl"))]
+            for f in _events(d)]
 
 
 def read(d, since, cap=CAP):
@@ -90,9 +110,12 @@ def read(d, since, cap=CAP):
 
 
 def _finished(d, f):
-    j = d / "artifacts" / "attempts" / f.name
-    if j.is_file():
-        text = j.read_text(encoding="utf-8", errors="replace")
+    j = _journal(d, f)
+    if j:
+        with open(j, "rb") as fh:
+            head = fh.read(JOURNAL_PEEK)
+            fh.seek(max(len(head), j.stat().st_size - JOURNAL_PEEK))
+            text = (head + b"\n" + fh.read()).decode("utf-8", "replace")
         return '"attempt_finished"' in text or '"run_started"' not in text
     return None   # 저널 없음(local·옛 agy) — 마지막 줄로 판단
 
@@ -101,7 +124,7 @@ def last(d, now=None):
     """역할마다 가장 최근 이벤트 파일의 마지막 요약 한 줄과 멈춘 분(P4-D4·D5)."""
     d, now = Path(d), time.time() if now is None else now
     latest = {}
-    for f in sorted((d / "artifacts" / "events").glob("*.jsonl")):
+    for f in _events(d):
         latest[_role(d, f)] = f
     out = {}
     for role, f in latest.items():

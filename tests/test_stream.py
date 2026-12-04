@@ -93,3 +93,30 @@ def test_last_line_and_stall(tmp_path):
         os.utime(f, (old, old))
     got = stream.last(d, now=time.time())
     assert got["codex-main"]["stalled_min"] is None and got["local"] == {"last": "✅ 답", "stalled_min": None}
+
+
+def test_events_dir_link_outside_task_is_ignored(tmp_path):  # 레드팀 p45 B-1: 워커가 만든 링크로 작업 폴더 밖 읽기
+    import _winapi
+    out = tmp_path / "outside"
+    out.mkdir()
+    (out / "secret.jsonl").write_text(json.dumps({"event": "result", "result": {"response": "SECRET"}}) + "\n")
+    d = tmp_path / "t1"
+    (d / "artifacts").mkdir(parents=True)
+    _winapi.CreateJunction(str(out), str(d / "artifacts" / "events"))
+    assert stream.files(d) == [] and stream.read(d, {}) == {"files": []} and stream.last(d) == {}
+
+
+def test_file_count_and_journal_size_are_bounded(tmp_path, monkeypatch):  # 레드팀 p45 B-2: 워커가 만든 대량 파일·큰 저널
+    monkeypatch.setattr(stream, "MAX_FILES", 3)
+    d = task(tmp_path, {f"2026-12-04T00-00-0{i}-x-local.jsonl": LOCAL for i in range(6)})
+    names = [f["name"] for f in stream.files(d)]
+    assert names == [f"2026-12-04T00-00-0{i}-x-local.jsonl" for i in (3, 4, 5)]   # 가장 최근 것만
+    j = d / "artifacts" / "attempts"
+    j.mkdir()
+    big = j / "2026-12-04T00-00-05-x-local.jsonl"
+    with open(big, "w") as fh:  # 앞에 run_started, 가운데 큰 쓰레기, 끝에 attempt_finished
+        fh.write(json.dumps({"role": "codex-main", "event": "run_started"}) + "\n")
+        fh.write(("x" * 1000 + "\n") * 20000)
+        fh.write(json.dumps({"event": "attempt_finished"}) + "\n")
+    monkeypatch.setattr(type(big), "read_text", lambda *a, **k: (_ for _ in ()).throw(AssertionError("저널 전체 읽기")))
+    assert stream.last(d)["codex-main"]["stalled_min"] is None   # 끝의 종료 표시는 읽는다
