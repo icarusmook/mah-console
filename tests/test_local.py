@@ -129,17 +129,21 @@ def test_external_server_is_listed_but_not_stoppable(env):
 
 def test_reap_kills_only_recorded_listening_pid(env):
     m, tmp, scan = env
-    p = subprocess.Popen([PY, str(tmp / "fake.py"), "-m", "x.gguf", "--port", str(scan[1])])
+    p = subprocess.Popen([PY, str(tmp / "fake.py"), "-m", str(tmp / "models/qwen3.5-9b/m.gguf"), "--port", str(scan[1])])
     try:
         for _ in range(40):
             if local.listening([scan[1]]):
                 break
             time.sleep(0.25)
         m.state_file.parent.mkdir(parents=True, exist_ok=True)
-        m.state_file.write_text(json.dumps({str(scan[1]): {"pid": p.pid + 999999, "model": "x"}}), encoding="utf-8")
+        m.state_file.write_text(json.dumps({str(scan[1]): {"pid": p.pid + 999999, "model": "qwen3.5-9b"}}), encoding="utf-8")
         m.reap()                                                                # PID가 다르면 끄지 않는다
         assert p.poll() is None
-        m.state_file.write_text(json.dumps({str(scan[1]): {"pid": p.pid, "model": "x"}}), encoding="utf-8")
+        m.state_file.write_text(json.dumps({str(scan[1]): {"pid": p.pid, "model": "other-model"}}), encoding="utf-8")
+        m.reap()                                                                # PID·포트가 맞아도 다른 모델이면 끄지 않는다(PID 재사용, 레드팀 p45 A-2)
+        with pytest.raises(subprocess.TimeoutExpired):                         # 종료는 비동기 — 잠깐 기다려 본다
+            p.wait(2)
+        m.state_file.write_text(json.dumps({str(scan[1]): {"pid": p.pid, "model": "qwen3.5-9b"}}), encoding="utf-8")
         m.reap()                                                                # 기록된 PID가 그 포트에서 대기 중이면 끈다(P5-D5)
         p.wait(10)
         assert json.loads(m.state_file.read_text(encoding="utf-8")) == {}

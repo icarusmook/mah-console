@@ -224,13 +224,15 @@ class Local:
             old = json.loads(self.state_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             old = {}
-        killed = []
+        killed, models = [], self._models()
         for port, s in old.items() if isinstance(old, dict) else []:
-            try:
-                if self.mod.is_server(s["pid"], int(port)):
+            try:  # PID가 재사용돼 우연히 같은 포트에 있어도, 기록한 모델을 띄운 서버가 아니면 끄지 않는다(레드팀 p45 A-2)
+                path = models[s["model"]]["_path"]
+                props = self.mod.get(f"http://127.0.0.1:{int(port)}/props").get("model_path", "")
+                if self.mod.is_server(s["pid"], int(port)) and Path(props).resolve() == Path(path).resolve():
                     os.kill(int(s["pid"]), signal.SIGTERM)
                     killed.append(int(port))
-            except (OSError, ValueError, KeyError, TypeError):
+            except Exception:  # 응답 없음·깨진 기록 — 끄지 않는다
                 pass
         self._save()
         return killed
