@@ -1,6 +1,6 @@
 # mah-console P4 — 에이전트 실시간 스트림 Action Plan History
 
-- 문서 상태: 승인됨 · 구현 중
+- 문서 상태: 승인됨 · 구현 완료
 - 버전: 1.0.0
 - 승인: 2026-12-04 (사용자 "기본안대로 진행해줘" — P4-D6 native claude-main 제외, P4-D5 멈춤 5분)
 - 이전 판: `old/mah-console_P4_스트림_Action_Plan_Draft_v0.1.0.md`
@@ -47,11 +47,14 @@
 
 ## 3. 체크리스트
 
-- [ ] p4-A1 `mah_console/stream.py`: 파일 목록·역할 판정(P4-D1), 줄 요약(P4-D3), 끝 4KB 요약·멈춤 판정(P4-D4·D5). 테스트: 하네스 `cache/s8-*-stream.jsonl`·오늘 작업의 이벤트 파일 모양을 본뜬 표본
-- [ ] p4-A2 `GET /api/stream/<task>?since=` (경로 검사·256KB 자르기), 보드 etag에 이벤트 크기 반영, 카드 `agents[].last`·`stalled_min`
-- [ ] p4-A3 화면: 카드 클릭 → 스트림 화면, 역할 탭, 자동 스크롤, 줄 펼치기, 카드 한 줄·⏸
-- [ ] p4-A4 실제 앱 확인(codex·gemini·local 표본 3개, 실행 중 갱신은 다음 워커 호출 때)
+- [x] p4-A1 `mah_console/stream.py`: 파일 목록·역할 판정(P4-D1), 줄 요약(P4-D3), 끝 4KB 요약·멈춤 판정(P4-D4·D5). 테스트: 하네스 `cache/s8-*-stream.jsonl`·오늘 작업의 이벤트 파일 모양을 본뜬 표본
+- [x] p4-A2 `GET /api/stream/<task>?since=` (경로 검사·256KB 자르기), 보드 etag에 이벤트 크기 반영, 카드 `agents[].last`·`stalled_min`
+- [x] p4-A3 화면: 카드 클릭 → 스트림 화면, 역할 탭, 자동 스크롤, 줄 펼치기, 카드 한 줄·⏸
+- [x] p4-A4 실제 앱 확인(codex·gemini·local 표본 3개, 실행 중 갱신은 다음 워커 호출 때)
 
 ## 4. 결정 기록
+
+- 2026-12-04 p4-A4 실측: 실제 하네스 tasks/를 읽는 확인용 서버(예약 시작·세션 가져오기 끔)에서 codex(redteam-l8-local)·gemini(s8-a5-stream)·local(l8-a5-local, 645KB를 256KB씩 3번에 다 받음) 스트림 표시, 임시 작업에 줄을 덧붙여 2초 안에 표시·카드 한 줄 갱신, 6분 묵힌 실행 중 시도에 "⏸ 6분째 멈춤" 확인 후 임시 작업 삭제.
+- 구현 차이: 줄마다 시각 대신 호출(파일)마다 시작 시각 머리줄을 둔다 — codex 이벤트에는 줄 시각이 없다. "전체" 탭은 호출 순서대로(호출 안에서는 줄 순서) 보여 준다.
 
 - 2026-12-04 사용자 승인: native claude-main은 이번 P4에서 뺀다(P4-D6). 멈춤 기준은 5분(P4-D5).

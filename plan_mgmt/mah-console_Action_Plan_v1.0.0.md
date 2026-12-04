@@ -80,10 +80,10 @@
 
 하네스 전제: 8단계 stream-json과 이벤트 기록.
 
-- [ ] 작업 카드를 누르면 그 작업 에이전트들의 스트림을 연다.
-- [ ] 출처별 읽기: codex `exec --json` 이벤트, claude-main `subagents/agent-*.jsonl`, agy와 claude 쓰기 경로 `stream-json` 기록.
-- [ ] 카드의 한 줄 상태를 스트림의 마지막 이벤트로 바꾼다.
-- [ ] 스트림이 멈추면(일정 시간 이벤트 없음) 카드에 표시한다.
+- [x] 작업 카드를 누르면 그 작업 에이전트들의 스트림을 연다.
+- [x] 출처별 읽기: codex `exec --json` 이벤트, claude-main `subagents/agent-*.jsonl`, agy와 claude 쓰기 경로 `stream-json` 기록. → native claude-main `subagents/`는 뒤로 미룸(P4-D6, 작업과 잇는 규칙·원문 노출 검토 먼저)
+- [x] 카드의 한 줄 상태를 스트림의 마지막 이벤트로 바꾼다.
+- [x] 스트림이 멈추면(일정 시간 이벤트 없음) 카드에 표시한다.
 
 ## P5 — 로컬 LLM 서버 관리 (Lv2: `p5-local-llm`)
 
