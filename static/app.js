@@ -323,8 +323,8 @@ function renderTabs() {
     const x = el("button", "x", "✕");
     x.title = "탭 닫기(콘솔을 끈다)";
     x.onclick = (e) => { e.stopPropagation(); closeTab(t, x); };
-    d.title = t.cwd ? "📁 프로젝트 폴더에서 시작: " + t.cwd : "🧭 하네스 폴더에서 시작";  // P1-D10
-    d.append(el("span", "dot" + (t.running ? " live" : "")), el("span", "", (t.cwd ? "📁 " : "🧭 ") + t.project), el("span", "q", q), x);
+    d.title = t.plain ? "🔌 가져온 외부 세션(하네스 규칙 없음): " + t.cwd : t.cwd ? "📁 프로젝트 폴더에서 시작: " + t.cwd : "🧭 하네스 폴더에서 시작";  // P1-D10
+    d.append(el("span", "dot" + (t.running ? " live" : "")), el("span", "", (t.plain ? "🔌 " : t.cwd ? "📁 " : "🧭 ") + t.project), el("span", "q", q), x);
     d.onclick = () => selectTab(t.id);
     return d;
   });
@@ -398,7 +398,7 @@ const OWN = {alive: "세션 살아 있음", dead: "소유 세션 죽음", none: 
 let boardTag = null;
 async function loadBoard() {
   const t = tabsData && tabsData.tabs.find((x) => x.id === curTab);
-  $("scope").textContent = t ? t.project + " · " + (t.cwd ? "📁 " + t.cwd : "🧭 하네스") : "—";
+  $("scope").textContent = t ? t.project + " · " + (t.plain ? "🔌 " + t.cwd + " (하네스 없음)" : t.cwd ? "📁 " + t.cwd : "🧭 하네스") : "—";
   if (!t) return $("kanban").replaceChildren();
   let r;
   try {

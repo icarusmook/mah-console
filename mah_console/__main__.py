@@ -127,11 +127,13 @@ def main():
     tasks = Path(args.harness) / "tasks"
     # 탭 콘솔은 화면에서 시작을 누르거나 예약 시작될 때만 띄운다(P1-D3). 예약 시작 문장은 인자 하나로 넘긴다
     # resume·cwd는 외부 세션 가져오기(같은 세션을 원래 폴더에서 이어 연다)
-    # cwd는 📁 탭만 준다(P1-D10). 환경변수가 있어야 추가 폴더(하네스)의 CLAUDE.md를 읽는다(2026-12-05 실측)
+    # cwd는 📁 탭만 준다(P1-D10). 환경변수가 있어야 추가 폴더(하네스)의 CLAUDE.md를 읽는다(2026-12-05 실측).
+    # plain(하네스를 쓰지 않던 외부 세션)은 원래처럼: 추가 폴더·안내·환경변수 없이(전역 설정의 추가 폴더 CLAUDE.md도 안 읽게)
     tab_env = {**env, "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"}
-    tabs = Tabs(tabs_file(), lambda prompt=None, resume=None, cwd=None: Console(
-                    tab_argv(claude, prompt, resume, assign.orchestrator_model(), args.harness if cwd else None),
-                    cwd=cwd or args.harness, env=tab_env),
+    tabs = Tabs(tabs_file(), lambda prompt=None, resume=None, cwd=None, plain=False: Console(
+                    tab_argv(claude, prompt, resume, assign.orchestrator_model(),
+                             args.harness if cwd and not plain else None),
+                    cwd=cwd or args.harness, env=env if plain else tab_env),
                 lambda: session_limit(args.harness), lambda: active_projects(tasks), home=args.harness)
     shell_console = Console([shell, "-NoLogo"], cwd=args.harness, env=env)  # PowerShell은 처음 열 때 시작
     bash = git_bash()

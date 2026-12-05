@@ -153,3 +153,25 @@ def test_adopted_session_keeps_its_folder(tmp_path):
     assert tabs.free_tab("a", r"D:\P\a") == t and tabs.free_tab("a") != t   # 폴더가 같은 꺼진 탭만 다시 쓴다
     assert tabs.start(t, force=True)                                # (한도 0이라 force)
     assert calls[-1] == (None, None, r"D:\P\a")                     # 다시 시작은 같은 폴더에서 새로
+
+
+def test_plain_tab_for_adopted_non_mah_session(tmp_path):
+    # 하네스를 쓰지 않던 세션은 하네스 규칙 없이(plain) 이어 연다. 오케스트레이터 탭 찾기(find·ANY)에서는 빠진다
+    calls = []
+
+    def factory(prompt=None, resume=None, cwd=None, plain=False):
+        calls.append((resume, cwd, plain))
+        return FakeConsole(prompt)
+
+    tabs = Tabs(tmp_path / "tabs.json", factory, lambda: 5, lambda: [], home=r"D:\H")
+    t = tabs.free_tab("a", r"D:\P\a", plain=True)
+    tabs.resume(t, "sid", r"D:\P\a", plain=True)
+    assert calls[-1] == ("sid", r"D:\P\a", True) and tabs.list()[0]["plain"] is True
+    assert tabs.find("a", r"D:\P\a") is None and tabs.find("a", ANY) is None
+    assert tabs.add("a", r"D:\P\a") != t                            # ＋는 하네스를 붙인 📁 탭을 따로 연다
+    tabs.get(t).alive = False
+    assert tabs.free_tab("a", r"D:\P\a", plain=True) == t and tabs.free_tab("a", r"D:\P\a") != t
+    tabs.start(t)
+    assert calls[-1] == (None, r"D:\P\a", True)                     # 다시 시작해도 plain
+    again = Tabs(tmp_path / "tabs.json", factory, lambda: 5, lambda: [], home=r"D:\H")
+    assert next(x for x in again.list() if x["id"] == t)["plain"] is True

@@ -244,12 +244,13 @@ class Adopter:
             return {"state": "gone"}
         if s["status"] != "idle" or s["workers"]:
             return {"state": "waiting", "reason": f"작업 중({', '.join(s['workers']) or s['status']})"}
-        tid = self.tabs.free_tab(project_of(s, self.tasks), s["cwd"])
+        plain = not self.is_mah(s)  # 하네스를 쓰지 않던 세션은 하네스 규칙 없이 이어 연다(P1-D10)
+        tid = self.tabs.free_tab(project_of(s, self.tasks), s["cwd"], plain)
         if not self.killer(pid):
             return {"state": "error", "error": "원래 세션을 끝내지 못함"}
         # 대화를 한 번도 안 한 세션은 기록 파일이 없어 --resume이 바로 끝난다 → 잃을 것이 없으니 새로 연다(SE-A5 실측)
         resume = s["session"] if has_transcript(s["cwd"], s["session"], self.projects) else None
-        self.tabs.resume(tid, resume, s["cwd"])
+        self.tabs.resume(tid, resume, s["cwd"], plain)
         return {"state": "adopted", "tab": tid, "resumed": bool(resume),
                 "verified": self._verify(tid, resume, s["cwd"], pid)}
 

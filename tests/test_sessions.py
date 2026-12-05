@@ -29,12 +29,13 @@ class FakeTabs:
     def __init__(self):
         self.consoles, self.made, self.tabs = {}, [], []
 
-    def free_tab(self, project, cwd=None):
+    def free_tab(self, project, cwd=None, plain=False):
         self.tabs.append(project)
+        self.plain = plain
         return "t1"
 
-    def resume(self, tid, session, cwd):
-        self.made.append((tid, session, cwd))
+    def resume(self, tid, session, cwd, plain=False):
+        self.made.append((tid, session, cwd, plain))
 
 
 def test_external_filters_dead_reused_gui_and_background(tmp_path):
@@ -82,7 +83,7 @@ def test_adopt_waits_while_busy_then_proceeds(tmp_path):
     write(tmp_path, 10, status="idle")
     ad.tick()
     assert killed == [10] and ad.pending == set()
-    assert tabs.made == [("t1", "s10", r"D:\AI\proj")]    # 같은 세션을 원래 폴더에서
+    assert tabs.made == [("t1", "s10", r"D:\AI\proj", True)]  # 같은 세션을 원래 폴더에서, 하네스 밖이라 plain
     assert tabs.tabs == ["proj"]                          # 작업이 없으면 cwd 폴더 이름 탭
     assert ad.results[10]["state"] == "adopted" and ad.results[10]["resumed"]
 
@@ -95,7 +96,7 @@ def test_adopt_session_without_conversation_opens_fresh(tmp_path):
                  folder=tmp_path, wait=0, projects=tmp_path / "none")
     r = ad.request(10)
     assert (r["state"], r["resumed"]) == ("adopted", False)
-    assert tabs.made == [("t1", None, r"D:\AI\proj")]
+    assert tabs.made == [("t1", None, r"D:\AI\proj", True)]
 
 
 def test_adopt_refuses_with_worker_child_and_reports_kill_failure(tmp_path):
@@ -137,8 +138,8 @@ def test_auto_adopts_only_mah_sessions(tmp_path):
     write(sess, 12, cwd=str(tmp_path / "other"))            # 관계없는 세션
     (harness / "tasks/a/task.md").write_text("status: in_progress\nproject: x\n", encoding="utf-8")
     (harness / "tasks/a/.owner").write_text(json.dumps({"pid": 11}), encoding="utf-8")
-    killed = []
-    ad = Adopter(FakeTabs(), harness / "tasks", procs=lambda: {p: (1, CLAUDE) for p in (10, 11, 12)},
+    killed, tabs = [], FakeTabs()
+    ad = Adopter(tabs, harness / "tasks", procs=lambda: {p: (1, CLAUDE) for p in (10, 11, 12)},
                  started=started, killer=lambda pid: killed.append(pid) or True, folder=sess, wait=0)
     ad.tick()
     assert killed == []                                     # 기본 끔
@@ -146,6 +147,7 @@ def test_auto_adopts_only_mah_sessions(tmp_path):
     ad.auto = True
     ad.tick()
     assert sorted(killed) == [10, 11]
+    assert [m[3] for m in tabs.made] == [False, False]      # mah 세션은 하네스 규칙을 붙여 연다(plain 아님)
     ad.tick()
     assert sorted(killed) == [10, 11]                       # 한 번 처리한 PID는 다시 하지 않는다
 

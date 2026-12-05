@@ -11,7 +11,8 @@ ANY = object()  # find(project, ANY): 시작 폴더를 가리지 않는다(🧭 
 
 class Tabs:
     """make_console(prompt[, resume=, cwd=]) → 시작 전 Console, limit() → 동시 한도, initial() → 첫 실행 때 열 프로젝트 목록.
-    탭 = (프로젝트, 시작 폴더 cwd). cwd가 없으면 하네스 폴더(home)다(P1-D10)."""
+    탭 = (프로젝트, 시작 폴더 cwd). cwd가 없으면 하네스 폴더(home)다(P1-D10).
+    plain 탭은 하네스를 쓰지 않던 외부 세션을 가져온 것 — 하네스 규칙 없이 열고, 오케스트레이터 탭 찾기에서 뺀다."""
 
     def __init__(self, state_file, make_console, limit, initial, home=None):
         self.file, self.make, self.limit, self.home = Path(state_file), make_console, limit, home
@@ -19,7 +20,8 @@ class Tabs:
         self.consoles, self.next = {}, 1
         self.on_replace = None  # 탭 콘솔이 새 프로세스로 바뀌면 부른다(server: 연결 중인 화면을 다시 붙게)
         try:
-            self.tabs = [{"id": t["id"], "project": t["project"], **({"cwd": t["cwd"]} if t.get("cwd") else {})}
+            self.tabs = [{"id": t["id"], "project": t["project"], **({"cwd": t["cwd"]} if t.get("cwd") else {}),
+                          **({"plain": True} if t.get("plain") else {})}
                          for t in json.loads(self.file.read_text(encoding="utf-8"))]
             self.next = 1 + max((int(t["id"][1:]) for t in self.tabs), default=0)
         except (OSError, ValueError, TypeError, KeyError):
@@ -33,14 +35,15 @@ class Tabs:
         norm = lambda p: os.path.normcase(os.path.abspath(str(p)))
         return None if not cwd or (self.home and norm(cwd) == norm(self.home)) else str(cwd)
 
-    def _new(self, project, cwd=None):
+    def _new(self, project, cwd=None, plain=False):
         tid, self.next = f"t{self.next}", self.next + 1
-        self.tabs.append({"id": tid, "project": project, **({"cwd": cwd} if cwd else {})})
+        self.tabs.append({"id": tid, "project": project, **({"cwd": cwd} if cwd else {}), **({"plain": True} if plain else {})})
         return tid
 
     def _make(self, tid, prompt=None, resume=None):
-        cwd = next(t.get("cwd") for t in self.tabs if t["id"] == tid)
-        kw = {**({"resume": resume} if resume else {}), **({"cwd": cwd} if cwd else {})}
+        tab = next(t for t in self.tabs if t["id"] == tid)
+        kw = {**({"resume": resume} if resume else {}), **({"cwd": tab["cwd"]} if tab.get("cwd") else {}),
+              **({"plain": True} if tab.get("plain") else {})}
         return self.make(prompt, **kw)
 
     def _save(self):
@@ -56,9 +59,11 @@ class Tabs:
 
     def find(self, project, cwd=None):
         if cwd is ANY:
-            return self.find(project) or next((t["id"] for t in self.tabs if t["project"] == project), None)
+            return self.find(project) or next((t["id"] for t in self.tabs if t["project"] == project
+                                               and not t.get("plain")), None)
         cwd = self._place(cwd)
-        return next((t["id"] for t in self.tabs if t["project"] == project and t.get("cwd") == cwd), None)
+        return next((t["id"] for t in self.tabs if t["project"] == project and t.get("cwd") == cwd
+                     and not t.get("plain")), None)
 
     def add(self, project, cwd=None):
         with self.lock:
@@ -93,23 +98,26 @@ class Tabs:
             self.on_replace(tid)
         return True
 
-    def free_tab(self, project, cwd=None):
-        """그 프로젝트·시작 폴더의 콘솔이 꺼진 탭, 없으면 새 탭(외부 세션 가져오기용)."""
+    def free_tab(self, project, cwd=None, plain=False):
+        """그 프로젝트·시작 폴더·plain이 같고 콘솔이 꺼진 탭, 없으면 새 탭(외부 세션 가져오기용)."""
         with self.lock:
             cwd = self._place(cwd)
             tid = next((t["id"] for t in self.tabs if t["project"] == project and t.get("cwd") == cwd
-                        and not self._alive(t["id"])), None)
-            tid = tid or self._new(project, cwd)
+                        and bool(t.get("plain")) == plain and not self._alive(t["id"])), None)
+            tid = tid or self._new(project, cwd, plain)
             self._save()
             return tid
 
-    def resume(self, tid, session, cwd):
+    def resume(self, tid, session, cwd, plain=False):
         """가져온 외부 세션을 이 탭에서 이어 연다. 한 세션을 끝내고 하나를 여는 것이라 동시 한도와 무관하다."""
         with self.lock:
             tab = next(t for t in self.tabs if t["id"] == tid)
             tab.pop("cwd", None)
+            tab.pop("plain", None)
             if self._place(cwd):
                 tab["cwd"] = self._place(cwd)
+            if plain:
+                tab["plain"] = True
             self._save()
             self.consoles[tid] = self._make(tid, None, session)
             self.consoles[tid].start()
