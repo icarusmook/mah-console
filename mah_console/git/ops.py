@@ -309,11 +309,12 @@ def reverted_merges(repo, target, source, limit=300):
 def reflog(wt, n=40):
     """작업 폴더 HEAD가 움직인 기록(병합·revert·커밋·전환). 별도 감사 파일 대신 이것을 실행 기록으로 쓴다(P6-D6)."""
     raw = out(wt, "reflog", f"-n{int(n)}", "--format=%H%x00%gs%x00%cI", check=False)
+    mine = set(out(wt, "rev-list", "--max-count=5000", "HEAD", check=False).split())  # 지금 브랜치 히스토리의 커밋만 되돌릴 수 있다
     rows = []
     for line in raw.splitlines():
         parts = line.split("\x00")
         if len(parts) == 3:
-            rows.append({"sha": parts[0], "action": parts[1], "date": parts[2]})
+            rows.append({"sha": parts[0], "action": parts[1], "date": parts[2], "in_head": parts[0] in mine})
     return rows
 
 

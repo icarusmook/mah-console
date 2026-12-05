@@ -90,6 +90,8 @@ def test_reflog_and_forge(repo):
     run(repo, "merge", "-q", "--no-ff", "--no-edit", "feat")
     log = ops.reflog(repo)
     assert log[0]["action"].startswith("merge feat") and len(log[0]["sha"]) == 40
+    clash = run(repo, "rev-parse", "clash")
+    assert log[0]["in_head"] and not any(r["in_head"] for r in log if r["sha"] == clash)
     assert ops.forge("git@github.com:me/x.git") == {"kind": "github", "host": "github.com", "path": "me/x"}
     assert ops.forge("https://example.com/a/b.git") is None
 
