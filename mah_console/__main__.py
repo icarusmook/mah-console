@@ -120,7 +120,7 @@ def main():
     # resume·cwd는 외부 세션 가져오기(같은 세션을 원래 폴더에서 이어 연다)
     tabs = Tabs(tabs_file(), lambda prompt=None, resume=None, cwd=None: Console(
                     tab_argv(claude, prompt, resume, assign.orchestrator_model()), cwd=cwd or args.harness, env=env),
-                lambda: session_limit(args.harness), lambda: active_projects(tasks))
+                lambda: session_limit(args.harness), lambda: active_projects(tasks), home=args.harness)
     shell_console = Console([shell, "-NoLogo"], cwd=args.harness, env=env)  # PowerShell은 처음 열 때 시작
     bash = git_bash()
 

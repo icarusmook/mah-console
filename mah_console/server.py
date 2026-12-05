@@ -25,6 +25,7 @@ class NoCacheStatic(StaticFiles):
 
 from mah_console import assign, feed, local as local_mod, params, rules, stream
 from mah_console.board import board, etag, task_dir, task_text
+from mah_console.tabs import ANY
 from mah_console.usage import load_gate, summarize
 
 HEADER = "x-mah-token"
@@ -243,7 +244,16 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         project = body.get("project") if body else None
         if not isinstance(project, str) or not 0 < len(project.strip()) <= 60:
             return JSONResponse({"error": "project는 1~60자"}, 400)
-        return JSONResponse({"id": tabs.add(project.strip())})
+        place = body.get("place", "harness")
+        if place not in ("harness", "project"):
+            return JSONResponse({"error": "place는 harness 또는 project"}, 400)
+        cwd = None
+        if place == "project":  # P1-D10: 🌳 탭과 같은 판정. 못 찾으면 🧭
+            try:
+                cwd = (await asyncio.to_thread(_git_repo, project.strip()))["path"]
+            except (LookupError, OSError):
+                cwd = None
+        return JSONResponse({"id": tabs.add(project.strip(), cwd)})
 
     async def tab_close(request):
         await asyncio.to_thread(tabs.close, request.path_params["tid"])
@@ -360,7 +370,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
                                           request.path_params["fid"], body["button"])
         except ValueError as e:
             return JSONResponse({"error": str(e)}, 400)
-        tid = tabs.find(project)
+        tid = tabs.find(project, ANY)  # P1-D10: 🧭 탭 먼저, 없으면 📁 탭
         console = tabs.get(tid) if tid else None
         if console is None:
             return JSONResponse({"error": f"'{project}' 탭이 없음 — 탭을 열고 다시 누르세요"}, 409)
@@ -440,7 +450,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         if not body or not isinstance(body.get("project"), str):
             return JSONResponse({"error": "project 필요"}, 400)
         project = body["project"]
-        tid = tabs.find(project)
+        tid = tabs.find(project, ANY)  # P1-D10: 🧭 탭 먼저, 없으면 📁 탭
         console = tabs.get(tid) if tid else None
         if console is None:
             return JSONResponse({"error": f"'{project}' 탭이 없음"}, 409)

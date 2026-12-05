@@ -29,7 +29,7 @@ class FakeTabs:
     def __init__(self):
         self.consoles, self.made, self.tabs = {}, [], []
 
-    def free_tab(self, project):
+    def free_tab(self, project, cwd=None):
         self.tabs.append(project)
         return "t1"
 

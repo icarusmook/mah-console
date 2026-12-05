@@ -233,3 +233,14 @@ def test_git_api(repo, tmp_path, monkeypatch):
 
     assert c.post("/api/git/repo", json={"project": "demo", "path": str(tmp_path)}).status_code == 400
     assert c.post("/api/git/repo", json={"project": "demo", "path": str(repo)}).json()["source"] == "지정"
+
+    # P1-D10: ＋의 📁는 🌳 탭과 같은 저장소 판정으로 시작 폴더를 정한다. 못 찾으면 🧭
+    tid = c.post("/api/tabs", json={"project": "demo", "place": "project"}).json()["id"]
+    assert ops.same_path(next(t for t in tabs.list() if t["id"] == tid)["cwd"], repo)
+    nope = c.post("/api/tabs", json={"project": "nope", "place": "project"}).json()["id"]
+    assert "cwd" not in next(t for t in tabs.list() if t["id"] == nope)
+    assert c.post("/api/tabs", json={"project": "demo", "place": "x"}).status_code == 400
+    tabs.close(tabs.find("demo"))                                   # 🧭 탭이 없으면 📁 탭으로 보낸다
+    tabs.consoles[tid] = FakeConsole()
+    run(repo, "checkout", "--", "a.txt")
+    assert c.post("/api/git/instruct", json={"project": "demo", "op": "merge", "source": "feat"}).json()["tab"] == tid
