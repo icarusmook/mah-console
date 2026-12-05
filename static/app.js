@@ -655,7 +655,7 @@ loadFeed();
 // 왼쪽 화면 전환(보드 ↔ 파라미터). 탭은 보드만 바꾸고, 파라미터는 전역이다
 document.querySelectorAll("nav [data-view]").forEach((b) => b.onclick = () => {
   document.querySelectorAll("nav [data-view]").forEach((x) => x.classList.toggle("on", x === b));
-  for (const v of ["vinbox", "vfeed", "vboard", "vparams", "vroles"]) $(v).hidden = v !== b.dataset.view;
+  for (const v of ["vinbox", "vfeed", "vboard", "vparams", "vroles", "vgit"]) $(v).hidden = v !== b.dataset.view;
   if (b.dataset.view === "vinbox" && window.Notification && Notification.permission === "default") Notification.requestPermission();
   if (b.dataset.view === "vinbox" || b.dataset.view === "vfeed") { feedTag = null; loadFeed(); }
   if (b.dataset.view === "vfeed") loadRules();

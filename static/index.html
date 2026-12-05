@@ -1,4 +1,4 @@
-<!-- mah-console 화면: 사용량 막대, 프로젝트 탭, 검토 대기함·자동 처리(P3), 작업 보드(P1)·파라미터(P2), 오른쪽 탭별 오케스트레이터 콘솔 -->
+<!-- mah-console 화면: 사용량 막대, 프로젝트 탭, 검토 대기함·자동 처리(P3), 작업 보드(P1)·파라미터(P2), 🌳 Git 트리(P6), 오른쪽 탭별 오케스트레이터 콘솔 -->
 <!doctype html>
 <html lang="ko">
 <head>
@@ -27,6 +27,7 @@
     <button data-view="vroles" title="역할 배정">🧩</button>
     <button data-view="vparams" title="파라미터">🎚️</button>
     <button data-view="vfeed" title="자동 처리 내역">🧾</button>
+    <button data-view="vgit" title="Git 트리 (현재 프로젝트 저장소)">🌳</button>
   </nav>
   <section id="left">
    <div id="vinbox" hidden>
@@ -82,6 +83,34 @@
     <div class="pact"><button class="btn primary" id="psave" disabled>저장</button> <button class="btn" id="preload">다시 불러오기</button> <span id="pmsg"></span></div>
     <p class="note">하네스가 판정한다 — 거부되면 파일은 원래대로 돌아간다. 워커 설정은 다음 호출부터, 동시 실행 한도는 다음 탭 시작부터 적용된다(이미 돌고 있는 콘솔은 끄지 않는다). 벤더 선호 전환 차이는 프리셋이 바꾸지 않는다.</p>
    </div>
+   <div id="vgit" hidden>
+    <div class="gtool"><b>🌳 <span id="gproj"></span></b> <span class="muted" id="grepo"></span><span style="flex:1"></span>
+      <button class="btn" id="grefresh" title="다시 읽기">↻</button><button class="btn" id="gfetch">⇣ fetch</button><button class="btn" id="gpull">⬇ pull</button>
+      <button class="btn" id="gnewb">⑂ 새 브랜치</button><button class="btn" id="gneww">📂 새 worktree</button>
+      <select class="btn" id="glimit" title="그래프에 보일 커밋 수"><option>100</option><option selected>300</option><option>1000</option></select></div>
+    <div id="gmsg" class="gmsg"></div>
+    <div id="gnorepo" hidden><p id="gnorepo-msg"></p>
+      <p><input class="btn" id="gpath" size="50" placeholder="저장소 경로 (예: D:\AI\projects\이름)"> <button class="btn primary" id="gsave">이 프로젝트의 저장소로 지정</button></p>
+      <p class="note">찾는 순서: 지정한 경로 → 이 프로젝트 하네스 작업의 target_repo → projects\&lt;프로젝트 이름&gt;. 비워서 저장하면 지정을 지운다.</p></div>
+    <div id="ggrid" hidden>
+      <section class="gpanel" id="gleft">
+        <select class="btn" id="gwt" title="작업 대상 폴더(worktree)"></select>
+        <div id="gstate"></div>
+        <h5>이 저장소를 쓰는 세션·작업</h5><div id="gsessions"></div>
+        <h5>브랜치 <input class="btn" id="gfilter" placeholder="필터" size="8"></h5><ul class="glist" id="gbranches"></ul>
+        <details><summary>원격 브랜치 <span id="grcount"></span></summary><ul class="glist" id="gremote"></ul></details>
+        <h5>worktree</h5><ul class="glist" id="gworktrees"></ul>
+      </section>
+      <div class="gsplit v" id="gvsplit" title="끌어서 폭 조절 · 두 번 눌러 기본값"></div>
+      <section class="gpanel" id="ggraph"><div class="muted" id="ginfo"></div><div id="gcanvas"><svg id="gsvg"></svg><div id="grows"></div></div></section>
+      <div class="gsplit h" id="ghsplit" title="끌어서 높이 조절 · 두 번 눌러 기본값"></div>
+      <section class="gpanel" id="gbottom"><div id="gptabs"><button class="btn" data-p="sel">선택</button><button class="btn" data-p="collab">협업(PR/MR)</button><button class="btn" data-p="log">실행 기록</button></div><div id="gpane"></div></section>
+    </div>
+    <dialog id="gmodal"><form method="dialog"><h3 id="gm-title"></h3><div id="gm-body"></div>
+      <label id="gm-reason-wrap" class="gline">보류 사유(콘솔 문장에 함께 들어감) <input class="btn" id="gm-reason" size="40"></label>
+      <p class="note">확인을 누르면 이 프로젝트 콘솔 입력줄에 지시 문장이 들어갑니다. 실행은 콘솔에서 Enter를 누를 때입니다.</p>
+      <div class="gacts"><button class="btn" value="cancel">취소</button><button class="btn primary" id="gm-ok" value="ok">콘솔에 지시 넣기</button></div></form></dialog>
+   </div>
   </section>
   <div id="split" title="끌어서 폭 조절"></div>
   <section id="console">
@@ -98,5 +127,6 @@
 <script src="/static/vendor/xterm/xterm.js"></script>
 <script src="/static/vendor/xterm/addon-fit.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/git.js"></script>
 </body>
 </html>
