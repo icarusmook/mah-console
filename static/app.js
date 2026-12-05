@@ -392,6 +392,18 @@ $("auto").onclick = async () => {
   loadTabs();
 };
 
+$("toharness").onclick = async () => {  // P1-D11
+  const b = $("toharness");
+  b.disabled = true;
+  b.textContent = "🧩 멀티에이전트로 전환";
+  try {
+    const res = await (await api(`/api/tabs/${curTab}/harness`, {method: "POST"})).json();
+    if (res.state !== "switched") b.textContent = "🧩 ⚠ " + (res.reason || res.error);
+    await loadTabs();
+    loadBoard();
+  } finally { b.disabled = false; }
+};
+
 // 작업 보드: 현재 프로젝트만, ETag로 바뀌었을 때만 다시 그린다
 const COLS = [["queue", "⏳ 대기열"], ["progress", "⚙️ 진행"], ["review", "🔍 검증"], ["done", "✅ 완료"]];
 const OWN = {alive: "세션 살아 있음", dead: "소유 세션 죽음", none: "소유 세션 없음", unknown: "생존 확인 실패"};
@@ -399,6 +411,7 @@ let boardTag = null;
 async function loadBoard() {
   const t = tabsData && tabsData.tabs.find((x) => x.id === curTab);
   $("scope").textContent = t ? t.project + " · " + (t.plain ? "🔌 " + t.cwd + " (하네스 없음)" : t.cwd ? "📁 " + t.cwd : "🧭 하네스") : "—";
+  $("toharness").hidden = !(t && t.plain);
   if (!t) return $("kanban").replaceChildren();
   let r;
   try {

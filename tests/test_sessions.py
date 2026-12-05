@@ -172,3 +172,27 @@ def test_kill_asks_claude_to_exit_then_forces_and_resets(monkeypatch):
     calls.clear(); rc["v"] = 1
     assert sessions.kill(10, grace=0) is False
     assert calls == [(10, "ctrlc"), ["taskkill", "/PID", "10", "/F"]]
+
+
+def test_switch_plain_tab_to_harness_keeps_conversation(tmp_path):
+    # 🔌 탭 콘솔(cmd 500) 아래 claude 10 → 쉬는 중이면 끄고 같은 대화를 하네스 규칙과 함께 이어 연다(P1-D11)
+    write(tmp_path, 10, status="busy")
+    proj = tmp_path / "projects"
+    (proj / "D--AI-proj").mkdir(parents=True)
+    (proj / "D--AI-proj/s10.jsonl").write_text("{}", encoding="utf-8")
+    stopped = []
+    con = type("C", (), {"alive": True, "pid": 500, "stop": lambda self: stopped.append(1)})()
+    tabs = FakeTabs()
+    tabs.list = lambda: [{"id": "t1", "project": "proj", "cwd": r"D:\AI\proj", "plain": True},
+                         {"id": "t2", "project": "x"}]
+    tabs.consoles = {"t1": con}
+    ad = Adopter(tabs, tmp_path / "t", procs=lambda: {500: (1, CMD), 10: (500, CLAUDE)}, started=started,
+                 folder=tmp_path, wait=0, projects=proj)
+    assert ad.harness("t2")["state"] == "error"            # 🔌 탭만
+    assert ad.harness("t1")["state"] == "waiting"          # 작업 중이면 끄지 않는다
+    assert stopped == [] and tabs.made == []
+    write(tmp_path, 10)
+    assert ad.harness("t1") == {"state": "switched", "tab": "t1", "resumed": True}
+    assert stopped == [1] and tabs.made == [("t1", "s10", r"D:\AI\proj", False)]
+    con.alive = False                                      # 꺼진 탭은 이을 대화 없이 새로
+    assert ad.harness("t1")["resumed"] is False

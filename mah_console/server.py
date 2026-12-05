@@ -321,6 +321,11 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
             return JSONResponse({"error": "pid는 정수"}, 400)
         return JSONResponse(await asyncio.to_thread(adopter.request, pid))
 
+    async def tab_harness(request):  # P1-D11: 🔌 탭 → 같은 대화로 멀티에이전트(📁) 전환
+        if adopter is None:
+            return JSONResponse({"error": "가져오기 꺼짐"}, 503)
+        return JSONResponse(await asyncio.to_thread(adopter.harness, request.path_params["tid"]))
+
     async def session_auto(request):  # SE-D5: mah 세션 자동 가져오기 스위치
         body = await _json_body(request)
         if adopter is None or not body or not isinstance(body.get("enabled"), bool):
@@ -502,6 +507,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
     app = Starlette(routes=[Route("/", index), Route("/api/usage", usage), Route("/api/usage/refresh", usage_refresh, methods=["POST"]),
                             Route("/api/tabs", tab_list), Route("/api/tabs", tab_add, methods=["POST"]),
                             Route("/api/tabs/{tid}", tab_close, methods=["DELETE"]),
+                            Route("/api/tabs/{tid}/harness", tab_harness, methods=["POST"]),
                             Route("/api/board", board_view), Route("/api/task/{name}", task_view),
                             Route("/api/stream/{name}", stream_view),
                             Route("/api/local", local_view), Route("/api/local/{act}", local_act, methods=["POST"]),

@@ -86,6 +86,14 @@ def external(gui_pids, procs, started=start_time, folder=SESSIONS):
     return out
 
 
+def _records(folder):
+    for f in folder.glob("*.json"):
+        try:
+            yield json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+
+
 def owned(tasks, pid):
     """이 PID가 소유한(.owner) 끝나지 않은 작업 [(이름, project)]."""
     got = []
@@ -253,6 +261,28 @@ class Adopter:
         self.tabs.resume(tid, resume, s["cwd"], plain)
         return {"state": "adopted", "tab": tid, "resumed": bool(resume),
                 "verified": self._verify(tid, resume, s["cwd"], pid)}
+
+    def harness(self, tid):
+        """🔌 탭을 같은 대화 그대로 하네스 규칙을 붙여 📁 탭으로 다시 연다(P1-D11). 콘솔이 꺼져 있으면 이을 대화가 없어 새로 연다."""
+        tab = next((t for t in self.tabs.list() if t["id"] == tid and t.get("plain")), None)
+        if tab is None:
+            return {"state": "error", "error": "🔌 탭이 아님"}
+        c, session = self.tabs.consoles.get(tid), None
+        if c is not None and c.alive:
+            procs = self.procs()
+            if procs is None:
+                return {"state": "error", "error": "프로세스 목록을 읽을 수 없음"}
+            kids = _descendants(c.pid, procs)
+            r = next((r for r in _records(self.folder) if r.get("pid") in kids
+                      and procs[r["pid"]][1] == "claude.exe"), None)
+            if r is None:
+                return {"state": "error", "error": "이 탭의 세션 기록을 찾지 못함"}
+            if r.get("status") != "idle" or {procs[k][1] for k in _descendants(r["pid"], procs)} & WORKERS:
+                return {"state": "waiting", "reason": "작업 중 — 쉬는 중일 때 다시 누르세요"}
+            c.stop()
+            session = r.get("sessionId") if has_transcript(tab["cwd"], r.get("sessionId"), self.projects) else None
+        self.tabs.resume(tid, session, tab["cwd"], False)
+        return {"state": "switched", "tab": tid, "resumed": bool(session)}
 
     def _verify(self, tid, session, cwd, old_pid):
         """새 프로세스의 세션 기록이 생기고(이어 열면 같은 sessionId, 실측 4) 잠시 뒤에도 콘솔이 살아 있는지."""
