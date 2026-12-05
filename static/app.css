@@ -150,7 +150,7 @@ nav .n{position:absolute;top:0;right:0;font-size:10px;background:var(--bad);colo
 .chips code.extra{outline:1px dashed var(--accent)}
 .rbox textarea{width:100%;font:12px monospace;box-sizing:border-box}
 /* 🌳 Git 트리(P6): 왼쪽 창을 두 층으로 — 위: 브랜치 | 그래프, 아래: 선택. 콘솔은 오른쪽 그대로 */
-body.gitview #left{padding:8px;overflow:hidden;display:flex;flex-direction:column}
+body.gitview:not(.noleft) #left{padding:8px;overflow:hidden;display:flex;flex-direction:column}
 #vgit:not([hidden]){display:flex;flex-direction:column;flex:1;min-height:0}
 .gtool{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
 .gmsg{min-height:18px;font-size:12px;color:var(--ok)}.gmsg.bad{color:var(--bad)}
