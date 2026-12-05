@@ -1,5 +1,6 @@
 # P6 🌳 Git 트리: gtm에서 옮긴 읽기·점검 테스트 + 저장소 찾기·콘솔 지시 문장 검증. 임시 저장소만 쓴다(실제 저장소 무변경).
 import json
+import os
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -145,6 +146,25 @@ def test_resolve_order(repo, tmp_path):
         instruct.save(saved, "demo", str(tmp_path))  # 저장소가 아니면 저장하지 않는다
     instruct.save(saved, "demo", "")
     assert instruct.resolve("demo", t, saved, projects)["source"] == "작업 w1"
+
+
+def test_candidates_recent_resolvable_not_underscore(tmp_path):
+    # ＋ 드롭다운 후보(P1-D12): 최근 작업 순, 저장소를 찾는 것만, 경로에 _로 시작하는 폴더가 있으면 뺀다, n개까지
+    t, saved = tmp_path / "tasks", tmp_path / "state" / "git_repos.json"
+    for name in ("a", "b", "c"):
+        (tmp_path / "projects" / name).mkdir(parents=True)
+        run(tmp_path / "projects" / name, "init", "-q", "-b", "main")
+    (tmp_path / "_scratch" / "probe").mkdir(parents=True)
+    run(tmp_path / "_scratch" / "probe", "init", "-q", "-b", "main")
+    for i, (task, meta) in enumerate((("w1", "project: a"), ("w2", "project: b"), ("w3", "project: nowhere"),
+                                      ("w4", f"project: probe\ntarget_repo: {tmp_path / '_scratch' / 'probe'}"),
+                                      ("w5", "project: c"))):
+        (t / task).mkdir(parents=True)
+        md = t / task / "task.md"
+        md.write_text(meta + "\nstatus: done\n", encoding="utf-8")
+        os.utime(md, (1000 + i, 1000 + i))
+    assert instruct.candidates(t, saved, tmp_path / "projects") == ["c", "b", "a"]
+    assert instruct.candidates(t, saved, tmp_path / "projects", n=2) == ["c", "b"]
 
 
 # ---------- 콘솔 지시 문장 (P6-D4·D5) ----------

@@ -71,6 +71,28 @@ def resolve(project, tasks, file, projects=None):
     return {"path": None, "source": None}
 
 
+def candidates(tasks, file, projects=None, n=10):
+    """＋ 드롭다운 후보(P1-D12): 하네스 작업이 있었던 프로젝트를 최근 작업 순으로 n개.
+    저장소를 못 찾거나 경로에 _로 시작하는 폴더(_scratch 등 실측용)가 있으면 뺀다."""
+    last = {}
+    for md in Path(tasks).glob("*/task.md"):
+        try:
+            text = md.read_text(encoding="utf-8", errors="replace")
+            t = max(f.stat().st_mtime for f in (md, md.parent / "log.md") if f.exists())
+        except OSError:
+            continue
+        p = board.project_of(text)
+        last[p] = max(last.get(p, 0), t)
+    out = []
+    for p in sorted(last, key=last.get, reverse=True):
+        path = resolve(p, tasks, file, projects)["path"]
+        if path and not any(part.startswith("_") for part in Path(path).parts):
+            out.append(p)
+            if len(out) == n:
+                break
+    return out
+
+
 def worktree(repo, path):
     """요청의 worktree 경로가 이 저장소의 worktree 중 하나인지(임의 폴더를 문장에 넣지 않게)."""
     for w in ops.worktrees(repo):

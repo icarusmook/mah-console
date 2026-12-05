@@ -252,7 +252,7 @@ $("start").onclick = () => sessions[activeKey()] && sessions[activeKey()].start(
 new ResizeObserver(() => sessions[activeKey()] && sessions[activeKey()].resize()).observe($("console"));
 
 // 프로젝트 탭: 서버의 탭 목록을 5초마다 읽는다(진행·대기 개수, 콘솔 실행 여부)
-let tabsData = null, adding = false, addPlace = "project";  // P1-D10: ＋의 시작 폴더, 기본 📁
+let tabsData = null, adding = false, addPlace = "project", cands = [];  // P1-D10: ＋의 시작 폴더, 기본 📁
 // GUI 밖 터미널의 Claude 세션(SE-D1·D2): 목록과 가져오기. 값은 textContent로만 넣는다
 let extData = {sessions: []}, extOpen = false, extMsg = {};
 const ST = {idle: "쉬는 중", busy: "작업 중", shell: "명령 실행 중"};
@@ -335,7 +335,7 @@ function renderTabs() {
     inp.placeholder = "프로젝트 이름";
     const dl = el("datalist");
     dl.id = "projlist";
-    for (const p of tabsData.projects) { const o = el("option"); o.value = p; dl.append(o); }
+    for (const p of cands) { const o = el("option"); o.value = p; dl.append(o); }
     inp.onkeydown = async (e) => {
       if (e.key === "Escape") { adding = false; return renderTabs(); }
       if (e.key !== "Enter" || !inp.value.trim()) return;
@@ -353,7 +353,12 @@ function renderTabs() {
     setTimeout(() => inp.focus(), 0);
   } else {
     add.textContent = "＋ 프로젝트";
-    add.onclick = () => { adding = true; renderTabs(); };
+    add.onclick = async () => {  // P1-D12: 최근 작업 순 후보(실측용 _ 폴더·저장소 없는 것 제외)
+      adding = true; renderTabs();
+      try { cands = (await (await api("/api/tabs/candidates")).json()).projects; } catch (e) { cands = []; }
+      const dl = $("projlist");  // 다시 그리지 않고 목록만 채운다(입력 중인 글자 유지)
+      if (dl) dl.replaceChildren(...cands.map((p) => { const o = el("option"); o.value = p; return o; }));
+    };
   }
   const parts = [...items, add];
   if (extData.sessions.length) {  // SE-D1: GUI 밖 세션이 있을 때만 보인다

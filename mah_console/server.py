@@ -236,7 +236,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         a = request.app.state.auto
         empty = {"progress": 0, "queue": 0}
         return JSONResponse({"tabs": [{**t, **counts.get(t["project"], empty)} for t in tabs.list()],
-                             "projects": sorted(counts), "running": tabs.running(), "limit": tabs.limit(),
+                             "running": tabs.running(), "limit": tabs.limit(),
                              "autostart": a.enabled if a else None, "autostart_error": a.last_error if a else None})
 
     async def tab_add(request):
@@ -320,6 +320,9 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         except ValueError:
             return JSONResponse({"error": "pid는 정수"}, 400)
         return JSONResponse(await asyncio.to_thread(adopter.request, pid))
+
+    async def tab_candidates(request):  # P1-D12: ＋를 열 때만 계산한다(저장소 찾기에 git을 부른다)
+        return JSONResponse({"projects": await asyncio.to_thread(_git()[0].candidates, tasks, git_file, projects)})
 
     async def tab_harness(request):  # P1-D11: 🔌 탭 → 같은 대화로 멀티에이전트(📁) 전환
         if adopter is None:
@@ -506,6 +509,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
 
     app = Starlette(routes=[Route("/", index), Route("/api/usage", usage), Route("/api/usage/refresh", usage_refresh, methods=["POST"]),
                             Route("/api/tabs", tab_list), Route("/api/tabs", tab_add, methods=["POST"]),
+                            Route("/api/tabs/candidates", tab_candidates),
                             Route("/api/tabs/{tid}", tab_close, methods=["DELETE"]),
                             Route("/api/tabs/{tid}/harness", tab_harness, methods=["POST"]),
                             Route("/api/board", board_view), Route("/api/task/{name}", task_view),
