@@ -153,10 +153,11 @@ async def _json_body(request):
 
 
 def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=None, assign_check=None, refresh=None,
-              feed_dir=None, local=None):
+              feed_dir=None, local=None, git_repos=None, projects=None):
     """tabs: 프로젝트 탭(Tabs), shell: 전역 PowerShell 콘솔, auto: 예약 시작(AutoStart, 없으면 None),
     check: 하네스 설정 검증(harness → 오류 문장|None, 없으면 파라미터 저장 불가)."""
     tasks = Path(harness) / "tasks"
+    git_file = Path(git_repos) if git_repos else Path(os.environ.get("LOCALAPPDATA", Path.home())) / "mah-console" / "git_repos.json"
     handlers = {}
 
     def tab_handler(tid):
@@ -368,6 +369,94 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         console.write(text)
         return JSONResponse({"tab": tid, "text": text})
 
+    def _git():  # P6-D2: 🌳 탭을 처음 열 때만 불러온다(그 전에는 메모리를 쓰지 않음)
+        from mah_console.git import instruct, ops, safety
+        return instruct, ops, safety
+
+    def _git_repo(project):
+        instruct, _, _ = _git()
+        r = instruct.resolve(project, tasks, git_file, projects)
+        if not r["path"]:
+            raise LookupError(f"'{project}' 프로젝트의 Git 저장소를 찾지 못함 — 경로를 지정하세요")
+        return r
+
+    def _git_read(name, q):
+        """🌳 탭 읽기 API. 저장소 경로는 화면이 아니라 서버가 프로젝트 이름으로 정한다(P6-D3)."""
+        instruct, ops, safety = _git()
+        project = q.get("project", "")
+        if name == "repo":
+            return instruct.resolve(project, tasks, git_file, projects)
+        r = _git_repo(project)
+        repo = r["path"]
+        if name == "overview":
+            wts, br = ops.worktrees(repo), ops.branches(repo)
+            for b in br["local"]:
+                b["agent_task"] = safety.agent_branch(b["name"])
+            return {**r, "worktrees": wts, "branches": br,
+                    "remotes": [{**x, "forge": ops.forge(x["url"])} for x in ops.remotes(repo)],
+                    "sessions": safety.sessions([w["path"] for w in wts]), "mah_tasks": safety.mah_tasks(repo, tasks)}
+        if name == "graph":
+            return ops.graph(repo, max(50, min(2000, int(q.get("limit") or 300))))
+        if name == "commit":
+            return ops.commit_detail(repo, q.get("rev"))
+        if name == "diff":
+            return ops.file_diff(repo, q.get("rev"), q.get("path"), q.get("base") or None)
+        if name == "preview":
+            return ops.merge_preview(repo, q.get("target"), q.get("source"))
+        if name == "conflict":
+            return ops.conflict_file(repo, q.get("tree"), q.get("path"))
+        if name == "preflight":
+            return safety.preflight(repo, instruct.worktree(repo, q.get("worktree"))["path"], q.get("op"), tasks)
+        if name == "reflog":
+            return {"rows": ops.reflog(instruct.worktree(repo, q.get("worktree"))["path"])}
+        raise LookupError("없는 API")
+
+    def _git_error(e):
+        _, ops, _ = _git()
+        if isinstance(e, LookupError):
+            return JSONResponse({"error": str(e).strip("'\"")}, 404)
+        if isinstance(e, (ValueError, ops.GitError)):
+            return JSONResponse({"error": str(e)}, 400)
+        raise e
+
+    async def git_get(request):
+        try:
+            return JSONResponse(await asyncio.to_thread(_git_read, request.path_params["name"], request.query_params))
+        except Exception as e:
+            return _git_error(e)
+
+    async def git_repo_save(request):  # 자동으로 못 찾거나 틀렸을 때 사용자가 지정(P6-D3)
+        body = await _json_body(request)
+        if not body or not isinstance(body.get("project"), str) or not isinstance(body.get("path", ""), str):
+            return JSONResponse({"error": "project·path 필요"}, 400)
+        try:
+            await asyncio.to_thread(_git()[0].save, git_file, body["project"], body.get("path", ""))
+            return JSONResponse(await asyncio.to_thread(_git_read, "repo", {"project": body["project"]}))
+        except Exception as e:
+            return _git_error(e)
+
+    async def git_instruct(request):  # P6-D4·D5: 검증된 인자로 만든 한 줄 문장을 그 프로젝트 탭 콘솔에 입력만 한다(Enter는 사람)
+        body = await _json_body(request)
+        if not body or not isinstance(body.get("project"), str):
+            return JSONResponse({"error": "project 필요"}, 400)
+        project = body["project"]
+        tid = tabs.find(project)
+        console = tabs.get(tid) if tid else None
+        if console is None:
+            return JSONResponse({"error": f"'{project}' 탭이 없음"}, 409)
+        if not console.alive:
+            return JSONResponse({"error": f"'{project}' 탭 콘솔이 꺼져 있음 — 시작한 뒤 다시 누르세요", "tab": tid}, 409)
+        instruct = _git()[0]
+        try:
+            text, check = await asyncio.to_thread(
+                lambda: instruct.sentence(_git_repo(project)["path"], body, tasks))
+        except instruct.Refused as e:
+            return JSONResponse({"error": str(e), "preflight": e.preflight}, 409)
+        except Exception as e:
+            return _git_error(e)
+        console.write(text)
+        return JSONResponse({"tab": tid, "text": text, "preflight": check})
+
     async def rules_view(request):  # P3-D8: 규칙·권한
         return JSONResponse(await asyncio.to_thread(rules.state, harness))
 
@@ -414,6 +503,9 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
                             Route("/api/rules", rules_view), Route("/api/rules/guard", rules_guard, methods=["POST"]),
                             Route("/api/rules/approvals", rules_approvals, methods=["POST"]),
                             Route("/api/feed", feed_view), Route("/api/feed/{fid}/act", feed_act, methods=["POST"]),
+                            Route("/api/git/repo", git_repo_save, methods=["POST"]),
+                            Route("/api/git/instruct", git_instruct, methods=["POST"]),
+                            Route("/api/git/{name}", git_get),
                             Route("/api/sessions/auto", session_auto, methods=["POST"]),
                             Route("/api/sessions/{pid}/adopt", session_adopt, methods=["POST"]),
                             Mount("/static", NoCacheStatic(directory=STATIC)),

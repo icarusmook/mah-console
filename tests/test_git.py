@@ -190,3 +190,44 @@ def test_sentence_revert_and_desk_branch(repo):
     run(repo, "branch", "mah/t1-codex")
     with pytest.raises(instruct.Refused):
         instruct.sentence(str(repo), {"op": "push", "branch": "mah/t1-codex"}, None, pf=_ok)
+
+
+# ---------- API (P6-A5): 인증, 서버가 정한 저장소, 콘솔 입력만 ----------
+
+def test_git_api(repo, tmp_path, monkeypatch):
+    from starlette.testclient import TestClient
+    from mah_console.console import Console
+    from mah_console.server import HEADER, build_app
+    from mah_console.tabs import Tabs
+    from tests.test_api import ORIGIN, TOKEN, FakeConsole
+    monkeypatch.setattr(safety, "claude_pids", lambda: set())
+    h = tmp_path / "harness"
+    (h / "tasks" / "w1").mkdir(parents=True)
+    (h / "tasks" / "w1" / "task.md").write_text(f"status: done\nproject: demo\ntarget_repo: {repo}\n", encoding="utf-8")
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None: FakeConsole(), lambda: 1, lambda: ["demo"])
+    tabs.consoles[tabs.find("demo")] = con = FakeConsole()
+    app = build_app(h, TOKEN, 8000, tabs, Console(["cmd"], cwd="."), git_repos=tmp_path / "gr.json",
+                    projects=tmp_path / "projects")
+    bare = TestClient(app, base_url=ORIGIN)
+    assert bare.get("/api/git/overview?project=demo").status_code == 401
+    c = TestClient(app, base_url=ORIGIN)
+    c.headers.update({HEADER: TOKEN, "origin": ORIGIN})
+    ov = c.get("/api/git/overview?project=demo").json()
+    assert ops.same_path(ov["path"], repo) and {b["name"] for b in ov["branches"]["local"]} == {"main", "feat", "clash"}
+    assert len(c.get("/api/git/graph?project=demo").json()["commits"]) == 5
+    assert c.get("/api/git/preview?project=demo&target=main&source=clash").json()["conflicts"] == ["a.txt"]
+    assert c.get("/api/git/overview?project=none").status_code == 404
+    assert c.get("/api/git/commit?project=demo&rev=--help").status_code == 400
+    assert c.get("/api/git/reflog?project=demo&worktree=C:/x").status_code == 400
+
+    r = c.post("/api/git/instruct", json={"project": "demo", "op": "merge", "source": "feat"})
+    assert r.status_code == 200 and con.sent == [r.json()["text"]] and "merge --no-ff" in con.sent[0]
+    assert "feat" not in run(repo, "log", "-1", "--format=%s")  # 실행은 오케스트레이터 몫 — 서버는 입력만
+    Path(repo, "a.txt").write_text("dirty")
+    r = c.post("/api/git/instruct", json={"project": "demo", "op": "merge", "source": "feat"})
+    assert r.status_code == 409 and r.json()["preflight"]["blockers"] and len(con.sent) == 1
+    assert c.post("/api/git/instruct", json={"project": "demo", "op": "merge", "source": "feat"},
+                  headers={"origin": "http://evil"}).status_code == 403
+
+    assert c.post("/api/git/repo", json={"project": "demo", "path": str(tmp_path)}).status_code == 400
+    assert c.post("/api/git/repo", json={"project": "demo", "path": str(repo)}).json()["source"] == "지정"
