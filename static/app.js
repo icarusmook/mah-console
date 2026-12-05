@@ -252,7 +252,7 @@ $("start").onclick = () => sessions[activeKey()] && sessions[activeKey()].start(
 new ResizeObserver(() => sessions[activeKey()] && sessions[activeKey()].resize()).observe($("console"));
 
 // 프로젝트 탭: 서버의 탭 목록을 5초마다 읽는다(진행·대기 개수, 콘솔 실행 여부)
-let tabsData = null, adding = false;
+let tabsData = null, adding = false, addPlace = "project";  // P1-D10: ＋의 시작 폴더, 기본 📁
 // GUI 밖 터미널의 Claude 세션(SE-D1·D2): 목록과 가져오기. 값은 textContent로만 넣는다
 let extData = {sessions: []}, extOpen = false, extMsg = {};
 const ST = {idle: "쉬는 중", busy: "작업 중", shell: "명령 실행 중"};
@@ -323,7 +323,8 @@ function renderTabs() {
     const x = el("button", "x", "✕");
     x.title = "탭 닫기(콘솔을 끈다)";
     x.onclick = (e) => { e.stopPropagation(); closeTab(t, x); };
-    d.append(el("span", "dot" + (t.running ? " live" : "")), el("span", "", t.project), el("span", "q", q), x);
+    d.title = t.cwd ? "📁 프로젝트 폴더에서 시작: " + t.cwd : "🧭 하네스 폴더에서 시작";  // P1-D10
+    d.append(el("span", "dot" + (t.running ? " live" : "")), el("span", "", (t.cwd ? "📁 " : "🧭 ") + t.project), el("span", "q", q), x);
     d.onclick = () => selectTab(t.id);
     return d;
   });
@@ -339,11 +340,16 @@ function renderTabs() {
       if (e.key === "Escape") { adding = false; return renderTabs(); }
       if (e.key !== "Enter" || !inp.value.trim()) return;
       const r = await api("/api/tabs", {method: "POST", headers: {"content-type": "application/json"},
-        body: JSON.stringify({project: inp.value.trim()})});
+        body: JSON.stringify({project: inp.value.trim(), place: addPlace})});
       adding = false;
       if (r.ok) { const id = (await r.json()).id; await loadTabs(); selectTab(id); } else renderTabs();
     };
-    add.append(inp, dl);
+    const place = el("button", "btn");
+    const label = () => { place.textContent = addPlace === "project" ? "📁 프로젝트 폴더" : "🧭 하네스"; };
+    label();
+    place.title = "콘솔 시작 폴더 — 📁 프로젝트 저장소를 못 찾으면 🧭 하네스로 연다";
+    place.onclick = () => { addPlace = addPlace === "project" ? "harness" : "project"; label(); inp.focus(); };  // 입력한 이름은 그대로
+    add.append(inp, dl, place);
     setTimeout(() => inp.focus(), 0);
   } else {
     add.textContent = "＋ 프로젝트";
@@ -392,7 +398,7 @@ const OWN = {alive: "세션 살아 있음", dead: "소유 세션 죽음", none: 
 let boardTag = null;
 async function loadBoard() {
   const t = tabsData && tabsData.tabs.find((x) => x.id === curTab);
-  $("scope").textContent = t ? t.project : "—";
+  $("scope").textContent = t ? t.project + " · " + (t.cwd ? "📁 " + t.cwd : "🧭 하네스") : "—";
   if (!t) return $("kanban").replaceChildren();
   let r;
   try {

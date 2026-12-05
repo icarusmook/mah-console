@@ -83,8 +83,8 @@
 - [x] **p1-A9 실측(A)**: 앱에서 탭 둘로 Claude 두 개, `queued` 작업 하나로 예약 시작 → 그 세션이 claim(`.owner`)하는 것까지 본다. 워커 호출은 하지 않는다.
 - [x] **p1-A10 탭 시작 폴더(P1-D10)**: `tabs.json`에 `cwd`(하네스면 없음), 같은 프로젝트라도 폴더가 다르면 다른 탭, 재시작·재실행·가져오기에서 폴더 유지. `POST /api/tabs`의 `place`(`project`·`harness`).
 - [x] **p1-A11 📁 콘솔 인자**: `--add-dir <하네스>`·`--append-system-prompt`·환경변수. 🧭 콘솔은 지금과 같다.
-- [ ] **p1-A12 화면**: 탭의 🧭/📁와 툴팁, ＋의 폴더 선택(기본 📁), 보드 제목 옆 시작 폴더.
-- [ ] **p1-A13 실측**: 앱에서 mah-console 📁 탭 콘솔의 처음 git log가 mah-console 저장소인 것과 하네스 규칙을 아는 것을 본다.
+- [x] **p1-A12 화면**: 탭의 🧭/📁와 툴팁, ＋의 폴더 선택(기본 📁), 보드 제목 옆 시작 폴더.
+- [x] **p1-A13 실측**: 앱에서 mah-console 📁 탭 콘솔의 처음 git log가 mah-console 저장소인 것과 하네스 규칙을 아는 것을 본다.
 
 ## 5. 남는 위험·미결
 
@@ -102,3 +102,4 @@
   - 구현 중 고친 버그: `Tabs.get`의 `setdefault`가 호출마다 콘솔 객체를 새로 만들던 것, WS `push`가 닫힌 이벤트 루프에서 예외를 내던 것.
   - p1-A9 실측: 앱에서 gapachi 탭 콘솔을 시작해 실제 Claude Code가 하네스 폴더에서 떴다. `queued` 작업(`tasks/p1-live-check`, project `p1-live-check`)을 만들자 60초 안에 새 탭 t3이 생기고 `claude "(예약 시작) tasks/p1-live-check 재진입해서 이어서 진행해"`가 떴다. 그 세션이 reentry-check·claim(`.owner` 기록)·status `reviewing`·`[VERIFICATION]`까지 하고 멈췄다(워커 호출·커밋 없음). 실행 중 2개 = 한도 2에서 llm_boost 탭은 "대기 — 동시 실행 2/2"와 [그래도 시작]을 보였다. 보드는 상태 변화를 5초 안에 반영했고, `running` 상태 카드는 ⚠로 표시됐다. 서버를 끈 뒤 콘솔 프로세스가 남지 않음을 확인했다. 좁은 화면(760px 이하)은 이번에도 확인하지 않았다.
 - 2026-12-05 P1-D10 추가 → 1.2.0(사용자 "실습부터 진행하고 이 방식으로 가자"). 하네스 폴더에서 시작한 콘솔이 하네스 git log를 보여 mah-console과 구분되지 않던 문제. 하네스 CLAUDE.md·에이전트 불러오기 실측을 먼저 했다(P1-D10 이유 칸).
+  - p1-A10~A13 구현(`cc7cde6`·`275346d`·이 커밋), pytest 159건 통과. 실측: `LOCALAPPDATA`를 임시 폴더로 바꾼 별도 인스턴스에서 ＋ → `mah-console`(기본 📁)로 탭 `📁 mah-console`, 보드 제목 옆 `D:\AI\projects\mah-console`. 콘솔을 시작하자 Claude Code가 그 폴더에서 떴고 SessionStart의 최근 커밋 5개가 mah-console 저장소(`275346d` …)였다. 같은 인자(`cmd /c` 경유)로 띄운 세션이 하네스 안내 문장·워커 4개를 답했다. 서버를 끄자 테스트 콘솔도 끝났다.
