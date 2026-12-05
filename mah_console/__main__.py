@@ -28,9 +28,18 @@ def console_env(environ):
     return {k: v for k, v in environ.items() if k.upper() not in PARENT_SESSION_VARS}
 
 
-def tab_argv(claude, prompt=None, resume=None, model=None):
-    """탭 콘솔 명령. model은 역할 배정의 오케스트레이터 모델(P2B-D6, 새로 시작하는 탭부터)."""
-    return ["cmd", "/c", claude, *(["--model", model] if model else []), *(["--resume", resume] if resume else []),
+# P1-D10: 📁 콘솔(프로젝트 폴더에서 시작)에 붙이는 안내. cmd /c를 거치므로 & | < > ^ % " 를 쓰지 않는다
+HARNESS_HINT = ("이 세션의 작업 폴더는 대상 프로젝트다. 하네스 운영 규칙은 추가 폴더 {h} 의 CLAUDE.md이고, "
+                "그 안의 상대 경로(tasks/, scripts/, _shared/, _local/, _templates/)는 {h} 기준이다. "
+                "하네스 스크립트는 그 폴더에서 실행한다.")
+
+
+def tab_argv(claude, prompt=None, resume=None, model=None, harness=None):
+    """탭 콘솔 명령. model은 역할 배정의 오케스트레이터 모델(P2B-D6, 새로 시작하는 탭부터).
+    harness는 📁 콘솔일 때만: 하네스를 추가 폴더로 붙인다(--add-dir는 값을 여러 개 받으므로 다른 옵션 앞에 둔다)."""
+    return ["cmd", "/c", claude,
+            *(["--add-dir", harness, "--append-system-prompt", HARNESS_HINT.format(h=harness)] if harness else []),
+            *(["--model", model] if model else []), *(["--resume", resume] if resume else []),
             *([prompt] if prompt else [])]
 
 
@@ -118,8 +127,11 @@ def main():
     tasks = Path(args.harness) / "tasks"
     # 탭 콘솔은 화면에서 시작을 누르거나 예약 시작될 때만 띄운다(P1-D3). 예약 시작 문장은 인자 하나로 넘긴다
     # resume·cwd는 외부 세션 가져오기(같은 세션을 원래 폴더에서 이어 연다)
+    # cwd는 📁 탭만 준다(P1-D10). 환경변수가 있어야 추가 폴더(하네스)의 CLAUDE.md를 읽는다(2026-12-05 실측)
+    tab_env = {**env, "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"}
     tabs = Tabs(tabs_file(), lambda prompt=None, resume=None, cwd=None: Console(
-                    tab_argv(claude, prompt, resume, assign.orchestrator_model()), cwd=cwd or args.harness, env=env),
+                    tab_argv(claude, prompt, resume, assign.orchestrator_model(), args.harness if cwd else None),
+                    cwd=cwd or args.harness, env=tab_env),
                 lambda: session_limit(args.harness), lambda: active_projects(tasks), home=args.harness)
     shell_console = Console([shell, "-NoLogo"], cwd=args.harness, env=env)  # PowerShell은 처음 열 때 시작
     bash = git_bash()

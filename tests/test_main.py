@@ -102,3 +102,12 @@ def test_tab_argv_adds_orchestrator_model_only_when_set():
     from mah_console.__main__ import tab_argv
     assert tab_argv("claude") == ["cmd", "/c", "claude"]
     assert tab_argv("claude", "go", "sid", "opus") == ["cmd", "/c", "claude", "--model", "opus", "--resume", "sid", "go"]
+
+
+def test_tab_argv_project_folder_adds_harness():
+    # P1-D10: 📁 콘솔은 하네스를 추가 폴더로 붙이고 상대 경로 기준을 알린다. cmd가 해석하는 문자는 넣지 않는다
+    from mah_console.__main__ import tab_argv
+    a = tab_argv("claude", "go", None, "opus", harness=r"D:\H")
+    assert a[:7] == ["cmd", "/c", "claude", "--add-dir", r"D:\H", "--append-system-prompt", a[6]]
+    assert a[7:] == ["--model", "opus", "go"] and r"D:\H" in a[6] and "tasks/" in a[6]
+    assert not set(a[6]) & set('&|<>^%"')
