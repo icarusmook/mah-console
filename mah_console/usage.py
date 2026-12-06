@@ -51,7 +51,14 @@ def summarize(usage_file, now, gate):
         v = {"name": name, "state": "none", "label": "⚠ 미수집", "windows": []}
         if g["reason"] not in ("missing", "invalid"):
             raw = data[key]
-            v["windows"] = [_window(labels[k], raw[k], now) for k in labels if _valid(raw.get(k))]
+            for k in labels:
+                w = raw.get(k)
+                if _valid(w):
+                    v["windows"].append(_window(labels[k], w, now))
+                elif key == "claude" and isinstance(w, dict) and w.get("resets_at") == 0 \
+                        and isinstance(w.get("used_percentage"), (int, float)):
+                    # 5시간 동안 안 쓰면 /usage에 리셋 시각이 없다(수집기가 0으로 씀) — 빈 창으로 보여 준다
+                    v["windows"].append({"label": labels[k], "pct": round(w["used_percentage"]), "text": "—"})
             if g["action"] != "run":
                 v.update(state="stop", label=f"● 중지 · {labels[g['window']]} {round(g['used_percentage'])}%")
             elif g["reason"] == "stale":

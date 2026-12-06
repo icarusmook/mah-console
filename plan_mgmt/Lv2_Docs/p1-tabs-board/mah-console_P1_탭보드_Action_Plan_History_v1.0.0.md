@@ -92,6 +92,7 @@
 - [x] **p1-A16 ＋ 후보 목록(P1-D12)**: `instruct.candidates`, `GET /api/tabs/candidates`, ＋를 열면 후보를 받아 목록만 채운다(입력 중인 글자 유지). `GET /api/tabs`의 `projects`는 뺐다.
 - [x] **p1-A17 탭 선택 표시**: ＋ 입력을 연 채 다른 탭을 누르면 `adding`이 남아 탭 표시만 멈추던 것을 `selectTab`에서 풀고, 선택 탭에 강조색 윗줄·글자색을 준다.
 - [x] **p1-A18 콘솔 글자 크기 버튼**: 콘솔 막대의 재시작 왼쪽에 −·＋(기존 `setFont`, Ctrl+-·Ctrl+=와 같음).
+- [x] **p1-A19 Claude 빈 5시간 창 표시**: 5시간 동안 안 쓰면 수집기가 `resets_at: 0`을 써서 `_valid`가 5h 막대를 빼던 것을 `5h:0%`·리셋 `—`로 보이게 함(Claude만, Codex 무료 계정의 0 창은 그대로 숨김).
 
 ## 5. 남는 위험·미결
 
@@ -113,3 +114,4 @@
 - 2026-12-05 p1-A14(사용자 "추천대로 1번 수정하자"). P1-D10 뒤 하네스를 쓰지 않던 외부 세션도 가져오면 하네스 CLAUDE.md가 붙어 동작이 바뀌던 부작용을 막았다.
 - 2026-12-05 P1-D11 추가 → 1.3.0, p1-A15 구현(사용자 "멀티에이전트 전환버튼은 동의해"). pytest 161건 통과. 실측: 격리 인스턴스에서 `D:\AI\projects\mah-console` 🔌 탭에 "암호단어는 바나나"를 말한 뒤 전환 → 📁로 바뀌고 같은 대화에서 "바나나"와 하네스 CLAUDE.md 경로를 답했다.
 - 2026-12-05 P1-D12 추가 → 1.4.0, p1-A16 구현(사용자 "폴더명 _로 시작 규칙까지 포함해서 적용하자"). pytest 162건 통과. 실측: 실제 하네스 작업으로 후보는 mah-console·git_tree_manager·multiagent-harness·llm_boost·gapachi(0.4초), ra-a7-probe·st-a7-probe·p1-live-check·기타는 빠졌다. multiagent-harness는 사용자 지정(git_repos.json)이 있을 때만 나온다(작업에 target_repo가 없고 projects 폴더 밖).
+- 2026-12-06 p1-A19(사용자 "고쳐줘"). 상단 Claude 막대에서 5h가 사라진 원인이 빈 창의 `resets_at: 0`이었다. pytest 163건 통과.

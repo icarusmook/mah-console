@@ -66,6 +66,14 @@ def test_stale_with_broken_window_does_not_crash(tmp_path, gate):
     assert v["Claude"]["state"] == "stale" and [w["label"] for w in v["Claude"]["windows"]] == ["7d"]
 
 
+def test_claude_idle_session_window_shows_zero(tmp_path, gate):  # 5시간 동안 안 쓰면 /usage에 리셋 시각이 없어 resets_at 0
+    d = sample()
+    d["claude"]["five_hour"] = {"used_percentage": 0, "resets_at": 0}
+    v = by_name(summarize(write(tmp_path, d), NOW, gate))
+    assert [(w["label"], w["pct"]) for w in v["Claude"]["windows"]] == [("5h", 0), ("7d", 11)]
+    assert v["Claude"]["windows"][0]["text"] == "—"
+
+
 def test_missing_and_broken_file(tmp_path, gate):
     for path in (tmp_path / "none.json", write(tmp_path, "x")):
         if path.name == "usage.json":
