@@ -384,8 +384,9 @@ function selectTab(id) {
   curTab = id;
   kind = "claude";
   boardTag = null;
+  adding = false;  // ＋ 입력을 연 채 다른 탭을 누르면 adding이 남아 탭 표시가 멈췄다
   $("detail").hidden = true;
-  if (tabsData && !adding) renderTabs();
+  if (tabsData) renderTabs();
   showConsole();
   loadBoard();
 }
