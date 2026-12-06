@@ -84,6 +84,8 @@ $("terms").addEventListener("wheel", (e) => {
   e.preventDefault(); e.stopPropagation();
   setFont(fontSize + (e.deltaY < 0 ? 1 : -1));
 }, {capture: true, passive: false});
+$("fdown").onclick = () => setFont(fontSize - 1);
+$("fup").onclick = () => setFont(fontSize + 1);
 
 // 키 진단(F9로 켜고 끔): 눌린 키 이벤트(code·key·keyCode·조합 중 여부)와 서버로 실제 보낸 값을 화면 오른쪽 위에 12줄 보여 준다
 let dbg = null;
