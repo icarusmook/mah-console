@@ -3,7 +3,7 @@
 - 문서 상태: 활성
 - 버전: 1.0.0
 - 작성일: 2026-11-28
-- 근거 문서: `mah-console_Building_Plan_v1.0.3.md` (승인 2026-11-28, 1.0.1 문구 수정 2026-11-29, 1.0.2 P6 원칙 한 줄 2026-12-05, 1.0.3 콘솔 시작 폴더 2026-12-05)
+- 근거 문서: `mah-console_Building_Plan_v1.1.0.md` (승인 2026-11-28, 1.0.1 문구 수정 2026-11-29, 1.0.2 P6 원칙 한 줄 2026-12-05, 1.0.3 콘솔 시작 폴더 2026-12-05, 1.1.0 P7·P8 2026-12-11)
 - 짝 문서: `D:\AI\multiagent-harness\plan_mgmt\MAH_Action_Plan_v1.0.0.md`
 
 ## 사용 방법
@@ -101,3 +101,19 @@
 - [x] 🌳 탭: 현재 프로젝트 저장소의 브랜치·커밋 그래프·선택(미리보기·충돌 안내·diff), 필요할 때만 갱신.
 - [x] git 쓰기는 콘솔 지시로(점검 결과·안전 규칙 첨부, Enter는 사람). 오케스트레이터가 git을 직접 실행한다.
 - [x] 실행 기록은 reflog·히스토리 읽기, 되돌리기도 지시로.
+
+## P7 — 오케스트레이터 호스트 확장 (Lv2: [`p7-orch-host`](Lv2_Docs/p7-orch-host/mah-console_P7_오케스트레이터호스트_Action_Plan_History_v1.0.0.md))
+
+하네스 전제: AGENTS.md, claude-main 읽기 전용 CLI 경로(이 단계에서 함께 만든다).
+
+- [ ] codex 오케스트레이터 탭(실행·모델·📁 하네스 안내·재개). 검증: codex 📁 탭에서 하네스 작업이 claude-main 경유까지 돈다.
+- [ ] 지난 세션 목록에서 골라 이어 가기(claude·codex, 실행 중 제외).
+- [ ] 다른 호스트로 넘기기(재진입 프로토콜). 검증: claude→codex 전환 뒤 같은 작업을 이어 간다.
+- [ ] gemini(Antigravity ACP 또는 Gemini CLI) 호스트 — codex 뒤.
+
+## P8 — 한도 리셋 자동 재개, 탭 대기 배지·알림 (Lv2: [`p8-resume-notify`](Lv2_Docs/p8-resume-notify/mah-console_P8_자동재개알림_Action_Plan_History_v1.0.0.md))
+
+하네스 전제: 없음.
+
+- [ ] 오케스트레이터 탭이 한도로 멈추면 리셋 뒤 한 번 자동으로 이어 간다.
+- [ ] 탭 배지(대기함 수·입력 기다림·한도 대기)와 알림.
