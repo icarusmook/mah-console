@@ -96,11 +96,24 @@ def refresh(harness, python):
     return None if r.returncode == 0 else ((r.stderr or "").strip()[:400] or f"exit {r.returncode}")
 
 
-def orchestrator_model():
-    """새 콘솔 탭에 줄 claude --model 값(P2B-D6). 기록이 없거나 깨졌으면 None(기본 모델)."""
+def _orchestrator():
     try:
-        m = json.loads(_path().read_text(encoding="utf-8-sig")).get("orchestrator", {}).get("model")
+        o = json.loads(_path().read_text(encoding="utf-8-sig")).get("orchestrator") or {}
+        return o.get("host") or "claude", o.get("model")  # host가 없으면 claude(P7-D5, 이전 기록 호환)
     except (OSError, ValueError, AttributeError):
+        return "claude", None
+
+
+def orchestrator_host():
+    """새 탭의 기본 호스트(P7-D5). 모르는 값이면 claude."""
+    h = _orchestrator()[0]
+    return h if h in ("claude", "codex") else "claude"
+
+
+def orchestrator_model(host="claude"):
+    """그 호스트 콘솔 탭에 줄 --model 값(P2B-D6). 배정된 오케스트레이터가 다른 호스트거나 기록이 없거나 깨졌으면 None(기본 모델)."""
+    h, m = _orchestrator()
+    if h != host:
         return None
     return m if isinstance(m, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,60}", m) else None
 
@@ -114,13 +127,14 @@ def save(harness, body, base_hash, check_fn):
 def _save(harness, body, base_hash, check_fn):
     models = {m["id"]: m for m in state(harness)["models"]}
     orch, slots = body.get("orchestrator"), body.get("slots")
-    if orch is not None and (not isinstance(orch, str) or (models.get(orch) or {}).get("via") != "claude"):
-        raise Invalid("오케스트레이터는 Claude Code 모델(opus·sonnet·haiku 등)만")
+    host = (models.get(orch) or {}).get("via") if isinstance(orch, str) else None
+    if orch is not None and host not in ("claude", "codex"):  # P7-D5: 모델의 실행 경로가 곧 호스트
+        raise Invalid("오케스트레이터는 Claude Code·Codex 모델만")
     if not isinstance(slots, dict):
         raise Invalid("slots(객체) 필요")
     rec = {"version": 1, "slots": {}}
     if orch:
-        rec["orchestrator"] = {"model": orch}
+        rec["orchestrator"] = {"model": orch, "host": host}
     for slot, e in slots.items():
         if slot not in SLOTS or not isinstance(e, dict) or not isinstance(e.get("model"), str):
             raise Invalid(f"{slot}: 슬롯·모델이 올바르지 않음")

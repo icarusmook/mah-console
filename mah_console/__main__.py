@@ -29,16 +29,22 @@ def console_env(environ):
 
 
 # P1-D10: 📁 콘솔(프로젝트 폴더에서 시작)에 붙이는 안내. cmd /c를 거치므로 & | < > ^ % " 를 쓰지 않는다
-HARNESS_HINT = ("이 세션의 작업 폴더는 대상 프로젝트다. 하네스 운영 규칙은 추가 폴더 {h} 의 CLAUDE.md이고, "
+HARNESS_HINT = ("이 세션의 작업 폴더는 대상 프로젝트다. 하네스 운영 규칙은 추가 폴더 {h} 의 {f}이고, "
                 "그 안의 상대 경로(tasks/, scripts/, _shared/, _local/, _templates/)는 {h} 기준이다. "
                 "하네스 스크립트는 그 폴더에서 실행한다.")
 
 
-def tab_argv(claude, prompt=None, resume=None, model=None, harness=None):
+def tab_argv(exe, prompt=None, resume=None, model=None, harness=None, host="claude"):
     """탭 콘솔 명령. model은 역할 배정의 오케스트레이터 모델(P2B-D6, 새로 시작하는 탭부터).
-    harness는 📁 콘솔일 때만: 하네스를 추가 폴더로 붙인다(--add-dir는 값을 여러 개 받으므로 다른 옵션 앞에 둔다)."""
-    return ["cmd", "/c", claude,
-            *(["--add-dir", harness, "--append-system-prompt", HARNESS_HINT.format(h=harness)] if harness else []),
+    harness는 📁 콘솔일 때만: 하네스를 추가 폴더로 붙인다(--add-dir는 값을 여러 개 받으므로 다른 옵션 앞에 둔다).
+    host codex(P7-D2): 안내는 developer_instructions로 붙인다(재개한 세션에도 남음, P7 실측 1). 재개는 resume 하위 명령"""
+    if host == "codex":
+        return ["cmd", "/c", exe,
+                *(["--add-dir", harness, "-c", "developer_instructions=" + HARNESS_HINT.format(h=harness, f="AGENTS.md")]
+                  if harness else []),
+                *(["-m", model] if model else []), *(["resume", resume] if resume else []), *([prompt] if prompt else [])]
+    return ["cmd", "/c", exe,
+            *(["--add-dir", harness, "--append-system-prompt", HARNESS_HINT.format(h=harness, f="CLAUDE.md")] if harness else []),
             *(["--model", model] if model else []), *(["--resume", resume] if resume else []),
             *([prompt] if prompt else [])]
 
@@ -106,8 +112,9 @@ def main():
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
     check_harness(args.harness)
-    claude = shutil.which("claude")
-    if not claude:
+    from mah_console.history import HOSTS
+    exes = {h: shutil.which(h) for h in HOSTS}  # P7-D1: 오케스트레이터 호스트. claude는 꼭 있어야 한다
+    if not exes["claude"]:
         print("claude 실행 파일을 찾을 수 없음", file=sys.stderr)
         sys.exit(2)
     ensure_machine(args.harness)
@@ -130,11 +137,14 @@ def main():
     # cwd는 📁 탭만 준다(P1-D10). 환경변수가 있어야 추가 폴더(하네스)의 CLAUDE.md를 읽는다(2026-12-05 실측).
     # plain(하네스를 쓰지 않던 외부 세션)은 원래처럼: 추가 폴더·안내·환경변수 없이(전역 설정의 추가 폴더 CLAUDE.md도 안 읽게)
     tab_env = {**env, "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"}
-    tabs = Tabs(tabs_file(), lambda prompt=None, resume=None, cwd=None, plain=False: Console(
-                    tab_argv(claude, prompt, resume, assign.orchestrator_model(),
-                             args.harness if cwd and not plain else None),
-                    cwd=cwd or args.harness, env=env if plain else tab_env),
-                lambda: session_limit(args.harness), lambda: active_projects(tasks), home=args.harness)
+    def tab_console(prompt=None, resume=None, cwd=None, plain=False, host="claude"):
+        if not exes.get(host):
+            raise OSError(f"{host} 실행 파일을 찾을 수 없음")
+        return Console(tab_argv(exes[host], prompt, resume, assign.orchestrator_model(host),
+                                args.harness if cwd and not plain else None, host),
+                       cwd=cwd or args.harness, env=env if plain else tab_env)
+    tabs = Tabs(tabs_file(), tab_console, lambda: session_limit(args.harness), lambda: active_projects(tasks),
+                home=args.harness)
     shell_console = Console([shell, "-NoLogo"], cwd=args.harness, env=env)  # PowerShell은 처음 열 때 시작
     bash = git_bash()
 

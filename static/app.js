@@ -841,7 +841,8 @@ function card(m, inSlot) {
 function renderAssign() {
   // 오케스트레이터: Claude Code 별칭만(P2B-D6)
   const sel = $("orch");
-  const opts = [["", "기본 모델"], ...A.models.filter((m) => m.via === "claude" && !m.gone).map((m) => [m.id, m.resolves_to ? `${m.id} → ${m.resolves_to}` : m.id])];
+  const opts = [["", "기본 모델"], ...A.models.filter((m) => (m.via === "claude" || m.via === "codex") && !m.gone)  // P7-D5: 모델의 실행 경로가 곧 호스트
+    .map((m) => [m.id, (m.via === "codex" ? "Codex · " : "") + (m.resolves_to ? `${m.id} → ${m.resolves_to}` : m.id)])];
   sel.replaceChildren(...opts.map(([v, t]) => { const o = el("option", "", t); o.value = v; return o; }));
   sel.value = aform.orchestrator || "";
   sel.onchange = () => { aform.orchestrator = sel.value || null; renderAssign(); };

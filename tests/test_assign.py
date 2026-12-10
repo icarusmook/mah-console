@@ -91,7 +91,7 @@ def test_conflict_and_shape_errors(h):
     with pytest.raises(Conflict):
         assign.save(h, {"orchestrator": None, "slots": {}}, "", check)       # 열 때 없던 파일이 생겼음
     base = assign.state(h)["hash"]
-    for body, msg in (({"orchestrator": "gpt-6.2-sol", "slots": {}}, "오케스트레이터"),
+    for body, msg in (({"orchestrator": "claude-opus-4-6-thinking", "slots": {}}, "오케스트레이터"),  # agy 경로는 아직
                       ({"orchestrator": None, "slots": {"reviewer": {"model": "opus"}}}, "둘 수 없음"),
                       ({"orchestrator": None, "slots": {"fallback": {"model": "opus"}}}, "올바르지 않음")):
         with pytest.raises(Invalid, match=msg):
@@ -104,3 +104,15 @@ def test_orchestrator_model_ignores_broken_or_odd_values(h):
     for content in ("{broken", json.dumps({"orchestrator": {"model": "opus --dangerously"}})):
         assign._path().write_text(content, encoding="utf-8")
         assert assign.orchestrator_model() is None
+
+
+def test_codex_orchestrator_records_host_and_harness_accepts(h):
+    # P7-D5: 모델의 실행 경로가 호스트. 하네스 검사기는 오케스트레이터와 같은 벤더 검토자를 거부한다
+    s = assign.save(h, {"orchestrator": "gpt-6.2-sol", "slots": {}}, "", check)
+    assert s["orchestrator"] == "gpt-6.2-sol"
+    assert json.loads(assign._path().read_text(encoding="utf-8"))["orchestrator"] == {"model": "gpt-6.2-sol", "host": "codex"}
+    assert (assign.orchestrator_host(), assign.orchestrator_model("codex"), assign.orchestrator_model()) == \
+        ("codex", "gpt-6.2-sol", None)
+    with pytest.raises(Invalid, match="하네스가 거부함"):
+        assign.save(h, {"orchestrator": "gpt-6.2-sol", "slots": {"reviewer": {"model": "gpt-5.6-luna", "effort": "low"}}},
+                    s["hash"], check)

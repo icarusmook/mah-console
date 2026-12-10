@@ -21,7 +21,8 @@ class Tabs:
         self.on_replace = None  # 탭 콘솔이 새 프로세스로 바뀌면 부른다(server: 연결 중인 화면을 다시 붙게)
         try:
             self.tabs = [{"id": t["id"], "project": t["project"], **({"cwd": t["cwd"]} if t.get("cwd") else {}),
-                          **({"plain": True} if t.get("plain") else {})}
+                          **({"plain": True} if t.get("plain") else {}),
+                          **({"host": t["host"]} if t.get("host", "claude") != "claude" else {})}
                          for t in json.loads(self.file.read_text(encoding="utf-8"))]
             self.next = 1 + max((int(t["id"][1:]) for t in self.tabs), default=0)
         except (OSError, ValueError, TypeError, KeyError):
@@ -35,15 +36,17 @@ class Tabs:
         norm = lambda p: os.path.normcase(os.path.abspath(str(p)))
         return None if not cwd or (self.home and norm(cwd) == norm(self.home)) else str(cwd)
 
-    def _new(self, project, cwd=None, plain=False):
+    def _new(self, project, cwd=None, plain=False, host="claude"):
+        """host: 오케스트레이터 호스트(P7-D1). claude면 기록하지 않는다(이전 tabs.json과 같은 모양)."""
         tid, self.next = f"t{self.next}", self.next + 1
-        self.tabs.append({"id": tid, "project": project, **({"cwd": cwd} if cwd else {}), **({"plain": True} if plain else {})})
+        self.tabs.append({"id": tid, "project": project, **({"cwd": cwd} if cwd else {}), **({"plain": True} if plain else {}),
+                          **({"host": host} if host != "claude" else {})})
         return tid
 
     def _make(self, tid, prompt=None, resume=None):
         tab = next(t for t in self.tabs if t["id"] == tid)
         kw = {**({"resume": resume} if resume else {}), **({"cwd": tab["cwd"]} if tab.get("cwd") else {}),
-              **({"plain": True} if tab.get("plain") else {})}
+              **({"plain": True} if tab.get("plain") else {}), **({"host": tab["host"]} if tab.get("host") else {})}
         return self.make(prompt, **kw)
 
     def _save(self):
@@ -65,9 +68,13 @@ class Tabs:
         return next((t["id"] for t in self.tabs if t["project"] == project and t.get("cwd") == cwd
                      and not t.get("plain")), None)
 
-    def add(self, project, cwd=None):
+    def add(self, project, cwd=None, host="claude"):
+        """같은 프로젝트·시작 폴더·호스트 탭이 있으면 그 탭."""
         with self.lock:
-            tid = self.find(project, cwd) or self._new(project, self._place(cwd))
+            cwd = self._place(cwd)
+            tid = next((t["id"] for t in self.tabs if t["project"] == project and t.get("cwd") == cwd
+                        and not t.get("plain") and t.get("host", "claude") == host), None)
+            tid = tid or self._new(project, cwd, host=host)
             self._save()
             return tid
 
@@ -120,6 +127,22 @@ class Tabs:
                 tab["plain"] = True
             self._save()
             self.consoles[tid] = self._make(tid, None, session)
+            self.consoles[tid].start()
+        if self.on_replace:
+            self.on_replace(tid)
+
+    def switch_host(self, tid, host, prompt=None):
+        """P7-D6: 이 탭을 다른 호스트로 새로 연다. 지금 세션을 끝내도 되는지는 부르는 쪽이 판단한다."""
+        with self.lock:
+            tab = next(t for t in self.tabs if t["id"] == tid)
+            tab.pop("host", None)
+            if host != "claude":
+                tab["host"] = host
+            self._save()
+            old = self.consoles.get(tid)
+            if old is not None:
+                old.stop()
+            self.consoles[tid] = self._make(tid, prompt)
             self.consoles[tid].start()
         if self.on_replace:
             self.on_replace(tid)

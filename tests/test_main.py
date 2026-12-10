@@ -111,3 +111,12 @@ def test_tab_argv_project_folder_adds_harness():
     assert a[:7] == ["cmd", "/c", "claude", "--add-dir", r"D:\H", "--append-system-prompt", a[6]]
     assert a[7:] == ["--model", "opus", "go"] and r"D:\H" in a[6] and "tasks/" in a[6]
     assert not set(a[6]) & set('&|<>^%"')
+
+
+def test_tab_argv_codex_host():
+    # P7-D2: codex는 -m·resume 하위 명령, 📁 탭은 --add-dir + developer_instructions(AGENTS.md 안내)
+    from mah_console.__main__ import tab_argv
+    assert tab_argv("codex", "go", "sid", "gpt-x", host="codex") == ["cmd", "/c", "codex", "-m", "gpt-x", "resume", "sid", "go"]
+    a = tab_argv("codex", None, None, None, harness=r"D:\H", host="codex")
+    assert a[:6] == ["cmd", "/c", "codex", "--add-dir", r"D:\H", "-c"] and len(a) == 7
+    assert a[6].startswith("developer_instructions=") and "AGENTS.md" in a[6] and not set(a[6]) & set('&|<>^%"')

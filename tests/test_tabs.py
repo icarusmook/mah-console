@@ -175,3 +175,24 @@ def test_plain_tab_for_adopted_non_mah_session(tmp_path):
     assert calls[-1] == (None, r"D:\P\a", True)                     # 다시 시작해도 plain
     again = Tabs(tmp_path / "tabs.json", factory, lambda: 5, lambda: [], home=r"D:\H")
     assert next(x for x in again.list() if x["id"] == t)["plain"] is True
+
+
+def test_host_is_part_of_tab_and_switch_restarts(tmp_path):
+    # P7-D1·D6: 같은 프로젝트라도 호스트가 다르면 다른 탭. claude는 기록하지 않는다(이전 모양 호환)
+    made = []
+
+    def factory(prompt=None, host="claude"):
+        made.append((FakeConsole(prompt), host))
+        return made[-1][0]
+
+    tabs = Tabs(tmp_path / "tabs.json", factory, lambda: 2, lambda: [])
+    a, b = tabs.add("p"), tabs.add("p", host="codex")
+    assert a != b and tabs.add("p", host="codex") == b
+    assert json.loads((tmp_path / "tabs.json").read_text(encoding="utf-8")) == [
+        {"id": a, "project": "p"}, {"id": b, "project": "p", "host": "codex"}]
+    tabs.start(b)
+    assert made[-1][1] == "codex"
+    old = made[-1][0]
+    tabs.switch_host(b, "claude", "이어서")
+    assert old.stopped and made[-1][1] == "claude" and made[-1][0].prompt == "이어서" and made[-1][0].alive
+    assert "host" not in tabs.list()[1]
