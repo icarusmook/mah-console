@@ -104,3 +104,9 @@
 
 - 2026-12-11 초안 0.1.0. T3 Code 벤치마킹 1·2번 반영.
 - 2026-12-11 승인, 1.0.0으로 올림.
+- 2026-12-11 실측(codex-cli 0.173.0, 임시 폴더, exec 2회):
+  - 실측 1: `-c 'developer_instructions="…"'`가 적용된다(모든 답에 지정 단어가 붙음). 재개한 세션에도 남는다 → 📁 탭 하네스 안내는 이 방식.
+  - 실측 2: rollout 첫 줄 `session_meta.payload`에 `id`·`cwd`·`timestamp`·`originator`(`codex-tui`/`codex_exec`)·`source`가 있다 → 대화형만 고르려면 `originator == codex-tui`. 지난 세션 목록·재개 id 확보 가능.
+  - 실측 3: 다른 폴더에서 `resume <id>`가 같은 대화(같은 rollout 파일에 이어 씀)를 잇는다. 기록의 `cwd`는 처음 폴더로 남는다.
+  - 실측 4: `-s workspace-write --add-dir <폴더>`로 그 폴더에 파일 쓰기가 된다 → 📁 탭은 `--add-dir <하네스>`, 더 넓은 샌드박스는 쓰지 않는다.
+  - 실측 5: 하네스 작업이라 p7-A8에서 확인.
