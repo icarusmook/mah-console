@@ -237,7 +237,7 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         a = request.app.state.auto
         empty = {"progress": 0, "queue": 0}
         return JSONResponse({"tabs": [{**t, **counts.get(t["project"], empty)} for t in tabs.list()],
-                             "running": tabs.running(), "limit": tabs.limit(),
+                             "running": tabs.running(), "limit": tabs.limit(), "default_host": assign.orchestrator_host(),
                              "autostart": a.enabled if a else None, "autostart_error": a.last_error if a else None})
 
     async def tab_add(request):

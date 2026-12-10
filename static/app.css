@@ -61,6 +61,10 @@ body.noleft #left,body.noleft #split{display:none}body.noleft #console{flex:1;wi
 .ptab.on{background:var(--panel);border-color:var(--line);border-top:3px solid var(--accent);color:var(--accent);font-weight:600}
 .ptab .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}.ptab .dot.live{background:var(--ok)}
 .ptab .q{font-size:11px;color:var(--muted);font-weight:400}
+.ptab .hostb{font-size:10px;padding:0 5px;border-radius:8px;border:1px solid var(--muted);color:var(--muted);font-weight:400}
+#histbox{margin:4px 0 8px;display:flex;flex-direction:column;gap:3px}
+.histrow{display:flex;gap:8px;align-items:center;font-size:12px}.histrow time{color:var(--muted);white-space:nowrap}
+.histrow span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ptab .x{border:0;background:none;color:var(--muted);cursor:pointer;font-size:12px;padding:0 2px}
 .ptab .x.confirm{color:var(--bad);font-weight:600}
 .ptab.ext{color:var(--accent);margin-left:auto}

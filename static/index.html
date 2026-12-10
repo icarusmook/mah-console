@@ -44,7 +44,8 @@
     <p class="note">반영 카드의 근거(critic·scope·Verification)는 그 작업 log.md의 마지막 [VERIFICATION] 줄이다. 규칙은 하네스 기본 목록에 추가만 할 수 있고(줄일 수 없음), 저장하면 하네스가 판정한다.</p>
    </div>
    <div id="vboard">
-    <h2>🗂️ 작업 보드 <span class="scope" id="scope"></span> <button class="btn" id="toharness" hidden title="같은 대화를 이어서, 하네스 규칙을 붙여 📁 탭으로 다시 연다">🧩 멀티에이전트로 전환</button> <span class="badge" id="bstamp"></span></h2>
+    <h2>🗂️ 작업 보드 <span class="scope" id="scope"></span> <button class="btn" id="toharness" hidden title="같은 대화를 이어서, 하네스 규칙을 붙여 📁 탭으로 다시 연다">🧩 멀티에이전트로 전환</button> <button class="btn" id="hist" hidden title="이 탭 폴더의 지난 대화를 골라 이어 간다(콘솔이 꺼져 있을 때)">🕘 지난 세션</button> <button class="btn" id="swhost" hidden title="이 탭을 다른 오케스트레이터로 새로 열고 하네스 재진입 프로토콜로 이어 간다">🔁 호스트 전환</button> <span class="badge" id="bstamp"></span></h2>
+    <div id="histbox" hidden></div>
     <div id="warnings"></div>
     <div class="kanban" id="kanban"></div>
     <p class="note">읽기 전용 — 상태 변경은 오케스트레이터가 log 기준으로 한다. 카드를 누르면 에이전트 스트림(📄로 task.md·log.md 원문).</p>

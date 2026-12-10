@@ -255,6 +255,8 @@ new ResizeObserver(() => sessions[activeKey()] && sessions[activeKey()].resize()
 
 // 프로젝트 탭: 서버의 탭 목록을 5초마다 읽는다(진행·대기 개수, 콘솔 실행 여부)
 let tabsData = null, adding = false, addPlace = "project", cands = [];  // P1-D10: ＋의 시작 폴더, 기본 📁
+let addHost = null;  // P7-D1: ＋의 오케스트레이터 호스트. 처음에는 역할 배정의 호스트
+const HOSTNAME = {claude: "Claude", codex: "Codex"};
 // GUI 밖 터미널의 Claude 세션(SE-D1·D2): 목록과 가져오기. 값은 textContent로만 넣는다
 let extData = {sessions: []}, extOpen = false, extMsg = {};
 const ST = {idle: "쉬는 중", busy: "작업 중", shell: "명령 실행 중"};
@@ -326,7 +328,8 @@ function renderTabs() {
     x.title = "탭 닫기(콘솔을 끈다)";
     x.onclick = (e) => { e.stopPropagation(); closeTab(t, x); };
     d.title = t.plain ? "🔌 가져온 외부 세션(하네스 규칙 없음): " + t.cwd : t.cwd ? "📁 프로젝트 폴더에서 시작: " + t.cwd : "🧭 하네스 폴더에서 시작";  // P1-D10
-    d.append(el("span", "dot" + (t.running ? " live" : "")), el("span", "", (t.plain ? "🔌 " : t.cwd ? "📁 " : "🧭 ") + t.project), el("span", "q", q), x);
+    d.append(el("span", "dot" + (t.running ? " live" : "")), el("span", "", (t.plain ? "🔌 " : t.cwd ? "📁 " : "🧭 ") + t.project),
+             ...(t.host ? [el("span", "hostb", HOSTNAME[t.host] || t.host)] : []), el("span", "q", q), x);  // claude가 아닐 때만 표시
     d.onclick = () => selectTab(t.id);
     return d;
   });
@@ -342,7 +345,7 @@ function renderTabs() {
       if (e.key === "Escape") { adding = false; return renderTabs(); }
       if (e.key !== "Enter" || !inp.value.trim()) return;
       const r = await api("/api/tabs", {method: "POST", headers: {"content-type": "application/json"},
-        body: JSON.stringify({project: inp.value.trim(), place: addPlace})});
+        body: JSON.stringify({project: inp.value.trim(), place: addPlace, host: addHost || tabsData.default_host})});
       adding = false;
       if (r.ok) { const id = (await r.json()).id; await loadTabs(); selectTab(id); } else renderTabs();
     };
@@ -351,7 +354,12 @@ function renderTabs() {
     label();
     place.title = "콘솔 시작 폴더 — 📁 프로젝트 저장소를 못 찾으면 🧭 하네스로 연다";
     place.onclick = () => { addPlace = addPlace === "project" ? "harness" : "project"; label(); inp.focus(); };  // 입력한 이름은 그대로
-    add.append(inp, dl, place);
+    const host = el("button", "btn");
+    const hlabel = () => { host.textContent = "🤖 " + HOSTNAME[addHost || tabsData.default_host]; };
+    hlabel();
+    host.title = "오케스트레이터 호스트";
+    host.onclick = () => { addHost = (addHost || tabsData.default_host) === "codex" ? "claude" : "codex"; hlabel(); inp.focus(); };
+    add.append(inp, dl, place, host);
     setTimeout(() => inp.focus(), 0);
   } else {
     add.textContent = "＋ 프로젝트";
@@ -412,6 +420,49 @@ $("toharness").onclick = async () => {  // P1-D11
   } finally { b.disabled = false; }
 };
 
+let histTab = null;  // P7-D4: 지난 세션 목록을 연 탭
+$("hist").onclick = async () => {
+  const box = $("histbox");
+  if (!box.hidden) { box.hidden = true; histTab = null; return; }
+  histTab = curTab;
+  box.hidden = false;
+  box.replaceChildren(el("div", "note", "불러오는 중…"));
+  let r;
+  try { r = await (await api(`/api/tabs/${curTab}/history`)).json(); } catch (e) { r = {sessions: [], error: String(e)}; }
+  const t = tabsData.tabs.find((x) => x.id === curTab);
+  const rows = (r.sessions || []).map((s) => {
+    const row = el("div", "histrow");
+    const go = el("button", "btn", "이어 가기");
+    go.disabled = !!(t && t.running);
+    go.title = go.disabled ? "콘솔이 돌고 있음 — 끝낸 뒤 이어 간다" : "이 대화를 이 탭에서 이어 간다";
+    go.onclick = async () => {
+      const res = await api(`/api/tabs/${curTab}/resume`, {method: "POST", headers: {"content-type": "application/json"},
+        body: JSON.stringify({id: s.id})});
+      if (!res.ok) return box.prepend(el("div", "msg bad", "⚠ " + ((await res.json()).error || res.status)));
+      box.hidden = true; histTab = null;
+      await loadTabs();
+    };
+    row.append(el("time", "", new Date(s.at * 1000).toLocaleString()), el("span", "", s.title), go);
+    return row;
+  });
+  box.replaceChildren(el("div", "note", `${HOSTNAME[r.host] || ""} · 이 탭 폴더의 지난 대화(최근 10개, 실행 중인 Claude 세션 제외)`),
+    ...(rows.length ? rows : [el("div", "note", r.error ? "⚠ " + r.error : "없음")]));
+};
+
+$("swhost").onclick = async () => {  // P7-D6
+  const b = $("swhost");
+  const t = tabsData.tabs.find((x) => x.id === curTab);
+  if (!t) return;
+  b.disabled = true;
+  try {
+    const res = await (await api(`/api/tabs/${curTab}/host`, {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({host: t.host === "codex" ? "claude" : "codex"})})).json();
+    if (res.state !== "switched") b.textContent = "🔁 ⚠ " + (res.reason || res.error);
+    await loadTabs();
+    loadBoard();
+  } finally { b.disabled = false; }
+};
+
 // 작업 보드: 현재 프로젝트만, ETag로 바뀌었을 때만 다시 그린다
 const COLS = [["queue", "⏳ 대기열"], ["progress", "⚙️ 진행"], ["review", "🔍 검증"], ["done", "✅ 완료"]];
 const OWN = {alive: "세션 살아 있음", dead: "소유 세션 죽음", none: "소유 세션 없음", unknown: "생존 확인 실패"};
@@ -420,6 +471,10 @@ async function loadBoard() {
   const t = tabsData && tabsData.tabs.find((x) => x.id === curTab);
   $("scope").textContent = t ? t.project + " · " + (t.plain ? "🔌 " + t.cwd + " (하네스 없음)" : t.cwd ? "📁 " + t.cwd : "🧭 하네스") : "—";
   $("toharness").hidden = !(t && t.plain);
+  $("hist").hidden = !t;
+  $("swhost").hidden = !(t && !t.plain);
+  if (t && !t.plain) $("swhost").textContent = "🔁 " + (t.host === "codex" ? "Claude" : "Codex") + "로 전환";
+  if (histTab !== curTab) { histTab = null; $("histbox").hidden = true; }
   if (!t) return $("kanban").replaceChildren();
   let r;
   try {

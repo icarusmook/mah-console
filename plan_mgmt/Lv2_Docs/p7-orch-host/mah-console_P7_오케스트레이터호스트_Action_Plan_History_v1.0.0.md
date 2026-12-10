@@ -110,3 +110,5 @@
   - 실측 3: 다른 폴더에서 `resume <id>`가 같은 대화(같은 rollout 파일에 이어 씀)를 잇는다. 기록의 `cwd`는 처음 폴더로 남는다.
   - 실측 4: `-s workspace-write --add-dir <폴더>`로 그 폴더에 파일 쓰기가 된다 → 📁 탭은 `--add-dir <하네스>`, 더 넓은 샌드박스는 쓰지 않는다.
   - 실측 5: 하네스 작업이라 p7-A8에서 확인.
+- 2026-12-11 구현(브랜치 feat/orchestrator-host): 721e16b(호스트·codex 인자·배정 host), 5c1003a(지난 세션·이어 가기·호스트 전환 API), 화면(＋ 호스트 선택·🕘 지난 세션·🔁 호스트 전환). P7-D3 단순화: 탭 재시작 자동 재개는 넣지 않고 🕘 목록으로 대신(기존 claude 재시작 동작 유지). pty 실측: 대화형 codex는 사용자 설정 샌드박스에서 `--add-dir`를 무시함 → 📁 codex 탭에 `-s workspace-write`를 붙임.
+- 남은 것: 화면 실측(브라우저), codex 📁 탭 안내 반영 재확인, p7-A8 하네스(AGENTS.md·claude-main 읽기 전용 CLI·task-claim이 CODEX_THREAD_ID·codex.exe를 소유자로 인식), p7-A9. P8 전체.

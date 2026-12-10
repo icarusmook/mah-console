@@ -40,7 +40,7 @@ def tab_argv(exe, prompt=None, resume=None, model=None, harness=None, host="clau
     host codex(P7-D2): 안내는 developer_instructions로 붙인다(재개한 세션에도 남음, P7 실측 1). 재개는 resume 하위 명령"""
     if host == "codex":
         return ["cmd", "/c", exe,
-                *(["--add-dir", harness, "-c", "developer_instructions=" + HARNESS_HINT.format(h=harness, f="AGENTS.md")]
+                *(["-s", "workspace-write", "--add-dir", harness, "-c", "developer_instructions=" + HARNESS_HINT.format(h=harness, f="AGENTS.md")]
                   if harness else []),
                 *(["-m", model] if model else []), *(["resume", resume] if resume else []), *([prompt] if prompt else [])]
     return ["cmd", "/c", exe,
