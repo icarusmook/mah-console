@@ -1,4 +1,4 @@
-# mah-console P8 한도 리셋 자동 재개·대기 알림 Action Plan Draft
+# mah-console P8 한도 리셋 자동 재개·대기 알림 Action Plan History
 
 - 문서 상태: 승인됨 (사용자 "1~4번 항목을 적용하도록 하고 문서는 1~2, 3~4 나눠서 넣자", 2026-12-11; 승인 "승인할게 작업 진행하자", 2026-12-11)
 - 버전: 1.0.0 (초안 `old/mah-console_P8_자동재개알림_Action_Plan_Draft_v0.1.0.md`)

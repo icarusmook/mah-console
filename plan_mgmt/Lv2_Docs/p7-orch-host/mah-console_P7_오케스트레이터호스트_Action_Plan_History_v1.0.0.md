@@ -1,4 +1,4 @@
-# mah-console P7 오케스트레이터 호스트 확장 Action Plan Draft
+# mah-console P7 오케스트레이터 호스트 확장 Action Plan History
 
 - 문서 상태: 승인됨 (사용자 "1~4번 항목을 적용하도록 하고 문서는 1~2, 3~4 나눠서 넣자", 2026-12-11; 승인 "승인할게 작업 진행하자", 2026-12-11)
 - 버전: 1.0.0 (초안 `old/mah-console_P7_오케스트레이터호스트_Action_Plan_Draft_v0.1.0.md`)
