@@ -23,7 +23,8 @@ class NoCacheStatic(StaticFiles):
         response.headers["Cache-Control"] = "no-cache"
         return response
 
-from mah_console import assign, feed, local as local_mod, params, rules, stream
+from mah_console import assign, feed, history, local as local_mod, params, rules, stream
+from mah_console.history import HOSTS
 from mah_console.board import board, etag, task_dir, task_text
 from mah_console.tabs import ANY
 from mah_console.usage import load_gate, summarize
@@ -247,13 +248,16 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         place = body.get("place", "harness")
         if place not in ("harness", "project"):
             return JSONResponse({"error": "place는 harness 또는 project"}, 400)
+        host = body.get("host", "claude")
+        if host not in HOSTS:
+            return JSONResponse({"error": "host는 " + "·".join(HOSTS)}, 400)
         cwd = None
         if place == "project":  # P1-D10: 🌳 탭과 같은 판정. 못 찾으면 🧭
             try:
                 cwd = (await asyncio.to_thread(_git_repo, project.strip()))["path"]
             except (LookupError, OSError):
                 cwd = None
-        return JSONResponse({"id": tabs.add(project.strip(), cwd)})
+        return JSONResponse({"id": tabs.add(project.strip(), cwd, host)})
 
     async def tab_close(request):
         await asyncio.to_thread(tabs.close, request.path_params["tid"])
@@ -328,6 +332,46 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         if adopter is None:
             return JSONResponse({"error": "가져오기 꺼짐"}, 503)
         return JSONResponse(await asyncio.to_thread(adopter.harness, request.path_params["tid"]))
+
+    def _tab(tid):
+        return next((t for t in tabs.list() if t["id"] == tid), None)
+
+    async def tab_history(request):  # P7-D4: 그 탭 폴더의 지난 대화
+        t = _tab(request.path_params["tid"])
+        if t is None:
+            return JSONResponse({"error": "탭 없음"}, 404)
+        host = t.get("host", "claude")
+        running = await asyncio.to_thread(adopter.live_sessions) if adopter and host == "claude" else set()
+        rows = await asyncio.to_thread(history.listing, host, t.get("cwd") or harness, running)
+        return JSONResponse({"host": host, "sessions": rows})
+
+    async def tab_resume(request):  # P7-D4: 고른 지난 대화를 이 탭에서 잇는다. 같은 대화를 두 곳에서 잇지 않게 꺼진 탭만
+        t = _tab(request.path_params["tid"])
+        body = await _json_body(request)
+        sid = body.get("id") if body else None
+        if t is None:
+            return JSONResponse({"error": "탭 없음"}, 404)
+        if t["running"]:
+            return JSONResponse({"error": "콘솔이 돌고 있음 — 끝낸 뒤 다시"}, 409)
+        if tabs.running() >= tabs.limit():
+            return JSONResponse({"error": "동시 실행 한도"}, 409)
+        host = t.get("host", "claude")
+        running = await asyncio.to_thread(adopter.live_sessions) if adopter and host == "claude" else set()
+        rows = await asyncio.to_thread(history.listing, host, t.get("cwd") or harness, running)
+        if not any(r["id"] == sid for r in rows):  # 목록에 있던 값만 — 콘솔 인자로 간다
+            return JSONResponse({"error": "목록에 없는 세션"}, 400)
+        await asyncio.to_thread(tabs.resume, t["id"], sid, t.get("cwd") or harness, bool(t.get("plain")))
+        return JSONResponse({"state": "resumed", "tab": t["id"]})
+
+    async def tab_host(request):  # P7-D6: 다른 호스트로 넘기기
+        body = await _json_body(request)
+        host = body.get("host") if body else None
+        if host not in HOSTS or adopter is None:
+            return JSONResponse({"error": "host는 " + "·".join(HOSTS)}, 400)
+        try:
+            return JSONResponse(await asyncio.to_thread(adopter.switch_host, request.path_params["tid"], host))
+        except OSError as e:  # 그 호스트 실행 파일이 없음
+            return JSONResponse({"state": "error", "error": str(e)})
 
     async def session_auto(request):  # SE-D5: mah 세션 자동 가져오기 스위치
         body = await _json_body(request)
@@ -512,6 +556,9 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
                             Route("/api/tabs/candidates", tab_candidates),
                             Route("/api/tabs/{tid}", tab_close, methods=["DELETE"]),
                             Route("/api/tabs/{tid}/harness", tab_harness, methods=["POST"]),
+                            Route("/api/tabs/{tid}/history", tab_history),
+                            Route("/api/tabs/{tid}/resume", tab_resume, methods=["POST"]),
+                            Route("/api/tabs/{tid}/host", tab_host, methods=["POST"]),
                             Route("/api/board", board_view), Route("/api/task/{name}", task_view),
                             Route("/api/stream/{name}", stream_view),
                             Route("/api/local", local_view), Route("/api/local/{act}", local_act, methods=["POST"]),

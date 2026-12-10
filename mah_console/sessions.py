@@ -10,6 +10,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 SESSIONS = Path.home() / ".claude" / "sessions"
+SAFE = re.compile(r"^[\w.-]{1,60}$")  # 콘솔 인자에 넣어도 되는 프로젝트 이름(cmd 특수문자 없음)
 WORKERS = {"codex.exe", "agy.exe"}  # 이 세션 아래에서 돌고 있으면 워커 호출 중 → 끝내지 않는다
 
 
@@ -267,22 +268,54 @@ class Adopter:
         tab = next((t for t in self.tabs.list() if t["id"] == tid and t.get("plain")), None)
         if tab is None:
             return {"state": "error", "error": "🔌 탭이 아님"}
-        c, session = self.tabs.consoles.get(tid), None
-        if c is not None and c.alive:
-            procs = self.procs()
-            if procs is None:
-                return {"state": "error", "error": "프로세스 목록을 읽을 수 없음"}
-            kids = _descendants(c.pid, procs)
-            r = next((r for r in _records(self.folder) if r.get("pid") in kids
-                      and procs[r["pid"]][1] == "claude.exe"), None)
-            if r is None:
-                return {"state": "error", "error": "이 탭의 세션 기록을 찾지 못함"}
-            if r.get("status") != "idle" or {procs[k][1] for k in _descendants(r["pid"], procs)} & WORKERS:
-                return {"state": "waiting", "reason": "작업 중 — 쉬는 중일 때 다시 누르세요"}
-            c.stop()
+        r, session = self.idle_record(tid), None
+        if isinstance(r, dict) and "state" in r:
+            return r
+        if r is not None:
+            self.tabs.consoles[tid].stop()
             session = r.get("sessionId") if has_transcript(tab["cwd"], r.get("sessionId"), self.projects) else None
         self.tabs.resume(tid, session, tab["cwd"], False)
         return {"state": "switched", "tab": tid, "resumed": bool(session)}
+
+    def idle_record(self, tid):
+        """탭 claude 콘솔의 세션 기록. 콘솔이 꺼져 있으면 None, 끝내면 안 되면 {state: waiting|error}.
+        codex 탭은 쉬는 중을 알 수 없어 사람이 /quit으로 끝내야 한다(P7-D6)."""
+        c = self.tabs.consoles.get(tid)
+        if c is None or not c.alive:
+            return None
+        if next((t for t in self.tabs.list() if t["id"] == tid), {}).get("host", "claude") != "claude":
+            return {"state": "waiting", "reason": "codex 세션은 /quit으로 끝낸 뒤 다시 누르세요"}
+        procs = self.procs()
+        if procs is None:
+            return {"state": "error", "error": "프로세스 목록을 읽을 수 없음"}
+        kids = _descendants(c.pid, procs)
+        r = next((r for r in _records(self.folder) if r.get("pid") in kids
+                  and procs[r["pid"]][1] == "claude.exe"), None)
+        if r is None:
+            return {"state": "error", "error": "이 탭의 세션 기록을 찾지 못함"}
+        if r.get("status") != "idle" or {procs[k][1] for k in _descendants(r["pid"], procs)} & WORKERS:
+            return {"state": "waiting", "reason": "작업 중 — 쉬는 중일 때 다시 누르세요"}
+        return r
+
+    def switch_host(self, tid, host):
+        """P7-D6: 쉬는 중이거나 꺼진 탭을 다른 호스트로 새로 연다. 대화는 옮기지 않고 하네스 재진입 프로토콜로 잇는다."""
+        tab = next((t for t in self.tabs.list() if t["id"] == tid and not t.get("plain")), None)
+        if tab is None:
+            return {"state": "error", "error": "하네스 탭이 아님"}
+        if tab.get("host", "claude") == host:
+            return {"state": "error", "error": "이미 그 호스트"}
+        r = self.idle_record(tid)
+        if isinstance(r, dict) and "state" in r:
+            return r
+        name = tab["project"] if SAFE.match(tab["project"]) else "이 탭"  # 콘솔 인자로 가므로 안전한 이름만
+        self.tabs.switch_host(tid, host, f"(호스트 전환) {name} 프로젝트의 진행 중 작업을 하네스 재진입 프로토콜로 이어서 진행")
+        return {"state": "switched", "tab": tid, "host": host}
+
+    def live_sessions(self):
+        """살아 있는 claude 세션 ID(지난 세션 목록에서 뺀다, P7-D4)."""
+        procs = self.procs() or {}
+        return {r.get("sessionId") for r in _records(self.folder)
+                if r.get("pid") in procs and procs[r["pid"]][1] == "claude.exe"}
 
     def _verify(self, tid, session, cwd, old_pid):
         """새 프로세스의 세션 기록이 생기고(이어 열면 같은 sessionId, 실측 4) 잠시 뒤에도 콘솔이 살아 있는지."""

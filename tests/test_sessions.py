@@ -196,3 +196,27 @@ def test_switch_plain_tab_to_harness_keeps_conversation(tmp_path):
     assert stopped == [1] and tabs.made == [("t1", "s10", r"D:\AI\proj", False)]
     con.alive = False                                      # 꺼진 탭은 이을 대화 없이 새로
     assert ad.harness("t1")["resumed"] is False
+
+
+def test_switch_host_waits_for_idle_and_restarts_with_reentry(tmp_path):
+    # P7-D6: claude 탭은 쉬는 중일 때만, codex 탭은 꺼졌을 때만 바꾼다. 대화 대신 재진입 문장을 넘긴다
+    con = type("C", (), {"alive": True, "pid": 500, "stop": lambda self: None})()
+    switched = []
+    tabs = FakeTabs()
+    rows = [{"id": "t1", "project": "mah-console"}, {"id": "t2", "project": "a b&c", "host": "codex"},
+            {"id": "t3", "project": "x", "plain": True}]
+    tabs.list = lambda: rows
+    tabs.consoles = {"t1": con, "t2": con}
+    tabs.switch_host = lambda tid, host, prompt: switched.append((tid, host, prompt))
+    ad = Adopter(tabs, tmp_path, procs=lambda: {500: (1, CMD), 10: (500, CLAUDE)}, started=started, folder=tmp_path, wait=0)
+    write(tmp_path, 10, status="busy")
+    assert ad.switch_host("t1", "codex")["state"] == "waiting"
+    assert ad.switch_host("t2", "claude")["reason"].startswith("codex 세션은 /quit")
+    assert ad.switch_host("t3", "codex")["state"] == "error" and ad.switch_host("t1", "claude")["state"] == "error"
+    write(tmp_path, 10)
+    assert ad.switch_host("t1", "codex")["state"] == "switched"
+    con.alive = False
+    assert ad.switch_host("t2", "claude")["state"] == "switched"
+    assert [s[:2] for s in switched] == [("t1", "codex"), ("t2", "claude")]
+    assert "mah-console 프로젝트" in switched[0][2] and "이 탭 프로젝트" in switched[1][2]   # cmd 특수문자 이름은 넣지 않음
+    assert ad.live_sessions() == {"s10"}

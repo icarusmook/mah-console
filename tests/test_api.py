@@ -336,3 +336,28 @@ def test_usage_refresh_now(tmp_path, monkeypatch):  # "지금 갱신": 새 값�
     assert seen == [(["claude", "codex", "gemini"], True)]
     assert TestClient(c.app, base_url=ORIGIN).post("/api/usage/refresh", headers={HEADER: TOKEN}).status_code == 403
     tabs.stop_all()
+
+
+def test_tab_history_resume_and_host(tmp_path, monkeypatch):
+    # P7-D4·D6: 목록에 있던 세션만 잇고, 도는 탭에는 잇지 않는다. 호스트 값은 허용 목록만
+    from mah_console import history
+    h = tmp_path / "harness"
+    (h / "tasks").mkdir(parents=True)
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None, **kw: Console(["cmd"], cwd="."), lambda: 2, lambda: ["a"])
+    resumed, asked = [], []
+    monkeypatch.setattr(history, "listing", lambda host, cwd, running: [{"id": "s1", "title": "t", "at": 1}])
+    monkeypatch.setattr(tabs, "resume", lambda tid, sid, cwd, plain: resumed.append((tid, sid)))
+    ad = FakeAdopter()
+    ad.live_sessions = lambda: set()
+    ad.switch_host = lambda tid, host: asked.append((tid, host)) or {"state": "switched"}
+    c = TestClient(build_app(h, TOKEN, 8000, tabs, Console(["cmd"], cwd="."), adopter=ad), base_url=ORIGIN)
+    c.headers.update({HEADER: TOKEN, "origin": ORIGIN})
+    assert c.get("/api/tabs/t1/history").json() == {"host": "claude", "sessions": [{"id": "s1", "title": "t", "at": 1}]}
+    assert c.post("/api/tabs/t1/resume", json={"id": "evil --x"}).status_code == 400
+    assert c.post("/api/tabs/t1/resume", json={"id": "s1"}).json()["state"] == "resumed" and resumed == [("t1", "s1")]
+    assert c.post("/api/tabs/t9/resume", json={"id": "s1"}).status_code == 404
+    assert c.post("/api/tabs/t1/host", json={"host": "gemini"}).status_code == 400
+    assert c.post("/api/tabs/t1/host", json={"host": "codex"}).json() == {"state": "switched"} and asked == [("t1", "codex")]
+    assert c.post("/api/tabs", json={"project": "a", "host": "codex"}).json()["id"] != "t1"
+    assert c.post("/api/tabs", json={"project": "a", "host": "x"}).status_code == 400
+    tabs.stop_all()
