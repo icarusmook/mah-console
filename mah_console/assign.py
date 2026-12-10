@@ -15,6 +15,7 @@ WORKER = {
     ("engineer", "claude"): "claude-main",
     ("computer-use", "codex"): "codex-main",
     ("reviewer", "codex"): "codex-critic",
+    ("reviewer", "claude"): "claude-critic",  # Codex 오케스트레이터의 교차 벤더 검토자(mah-console P7)
     ("multimodal", "gemini"): "gemini",
 }
 SLOTS = ["strategist", "engineer", "reviewer", "computer-use", "multimodal"]  # 화면 순서(P2B-D3)

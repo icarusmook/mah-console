@@ -1,6 +1,7 @@
 # 역할 배정(P2b) 상태 읽기·저장·하네스 거부 시 되돌림·충돌·오케스트레이터 모델을 실제 하네스 검사기로 검사한다.
 import importlib.util
 import json
+import os
 import shutil
 import sys
 from datetime import datetime, timezone
@@ -11,7 +12,7 @@ import pytest
 from mah_console import assign
 from mah_console.params import Conflict, Invalid
 
-HARNESS = Path(r"D:\AI\multiagent-harness")
+HARNESS = Path(os.environ.get("MAH_TEST_HARNESS", r"D:\AI\multiagent-harness"))  # 하네스 브랜치와 비교할 때 바꾼다
 NOW = datetime(2026, 11, 30, tzinfo=timezone.utc)
 MODELS = {"collected_at": "2026-11-30T00:00:00Z", "models": [
     {"vendor": "claude", "via": "claude", "id": "opus", "levels": ["low", "medium", "high"], "default_level": "medium",
