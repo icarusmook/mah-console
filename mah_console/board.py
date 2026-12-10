@@ -47,13 +47,13 @@ def column_of(status):
 
 
 def claude_pids():
-    """살아 있는 claude.exe PID 집합(tasklist 한 번). 확인에 실패하면 None — 모두 죽음으로 보지 않는다."""
+    """살아 있는 오케스트레이터(claude.exe·codex.exe, P7) PID 집합(tasklist 한 번). 확인에 실패하면 None — 모두 죽음으로 보지 않는다."""
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq claude.exe", "/FO", "CSV", "/NH"],
+        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"],
                              capture_output=True, text=True, timeout=10, check=True).stdout
     except (OSError, subprocess.SubprocessError):
         return None
-    return {row.split('","')[1] for row in out.splitlines() if row.startswith('"claude.exe"')}
+    return {row.split('","')[1] for row in out.splitlines() if row.lower().startswith(('"claude.exe"', '"codex.exe"'))}
 
 
 def _owner(d, alive):
