@@ -931,6 +931,7 @@ function picker(cands, cur, empty, set) {
       : dropdown([["", "추론 수준 없음"]], "", null));
   }
   const d = el("span", "pick");
+  if (m) d.style.setProperty("--vc", `var(--${m.vendor})`);  // 벤더 색(Claude·Codex·Gemini 구분)
   d.append(...out);
   return d;
 }

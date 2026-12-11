@@ -118,7 +118,7 @@ body.noleft #left,body.noleft #split{display:none}body.noleft #console{flex:1;wi
 /* 역할 배정(P2b) — 목업 그대로 */
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:8px}
 .slot{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
-.pick{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.pick select{font-size:12px;padding:3px 6px}
+.pick{display:flex;flex-wrap:wrap;gap:4px;align-items:center;border-left:4px solid var(--vc,var(--line));padding-left:6px}.pick select:first-child{color:var(--vc,inherit);border-color:var(--vc,var(--line));font-weight:600}.pick select{font-size:12px;padding:3px 6px}
 .slot .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:600;gap:6px;font-size:13px}
 #amsg.ok,#pmsg.ok{color:var(--ok)}#amsg.bad{color:var(--bad)}
 .pact{margin:10px 0}
