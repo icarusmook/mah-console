@@ -314,6 +314,7 @@ async function loadTabs() {
   }
   if (!ids.includes(curTab)) selectTab(ids[0] || null);
   if (!adding) renderTabs();
+  notifyWaits(tabsData.tabs);
   const a = $("auto");
   a.textContent = tabsData.autostart ? "⏱ 예약 시작 켬" : "⏱ 예약 시작 끔";
   a.classList.toggle("primary", !!tabsData.autostart);
@@ -329,7 +330,7 @@ function renderTabs() {
     x.onclick = (e) => { e.stopPropagation(); closeTab(t, x); };
     d.title = t.plain ? "🔌 가져온 외부 세션(하네스 규칙 없음): " + t.cwd : t.cwd ? "📁 프로젝트 폴더에서 시작: " + t.cwd : "🧭 하네스 폴더에서 시작";  // P1-D10
     d.append(el("span", "dot" + (t.running ? " live" : "")), el("span", "", (t.plain ? "🔌 " : t.cwd ? "📁 " : "🧭 ") + t.project),
-             ...(t.host ? [el("span", "hostb", HOSTNAME[t.host] || t.host)] : []), el("span", "q", q), x);  // claude가 아닐 때만 표시
+             ...(t.host ? [el("span", "hostb", HOSTNAME[t.host] || t.host)] : []), el("span", "q", q), ...waitBadges(t), x);  // claude가 아닐 때만 표시
     d.onclick = () => selectTab(t.id);
     return d;
   });
@@ -670,6 +671,7 @@ async function loadFeed() {
   if (r.status === 304 || !r.ok) return;
   feedTag = r.headers.get("etag");
   const f = await r.json();
+  inboxItems = f.inbox;
   renderInbox(f.inbox);
   $("history").replaceChildren(...(f.history.length ? f.history.map(historyEl) : [el("p", "note", "자동 처리 기록 없음")]));
   notify(f.inbox);
@@ -722,6 +724,32 @@ async function act(i, button, row) {
   if (row) { row.append(" ", el("span", m.cls, m.text)); } else { feedMsg[i.id] = m; feedTag = null; loadFeed(); }
   if (d.tab) { selectTab(d.tab); setConsoleVisible(true); }
 }
+// P8-D3: 탭 배지 — ① 그 프로젝트의 검토 대기함 항목 ② CLI가 사람을 기다림(승인·입력) ③ 한도 대기
+const WAIT = {approval: ["🔔 승인 대기", "CLI가 권한 승인을 기다린다"], input: ["💬 입력 대기", "턴이 끝나 다음 지시를 기다린다"],
+              limit: ["⏳ 한도", "사용 한도로 멈춤 — 리셋 뒤 ⏱가 켜져 있으면 한 번 이어 간다"]};
+let inboxItems = [];
+function waitBadges(t) {
+  const n = inboxItems.filter((i) => i.project === t.project).length;
+  const out = n ? [el("span", "waitb inbox", "📥 " + n)] : [];
+  if (WAIT[t.wait]) { const b = el("span", "waitb " + t.wait, WAIT[t.wait][0]); b.title = WAIT[t.wait][1]; out.push(b); }
+  return out;
+}
+// P8-D4: ② 승인·입력 대기가 30초 넘게 이어지거나 ③ 한도가 생기면 한 번 알린다(같은 상태가 이어지는 동안은 다시 안 함)
+const waitSince = {};
+function notifyWaits(list) {
+  const now = Date.now();
+  for (const t of list) {
+    const w = waitSince[t.id];
+    if (!t.wait) { delete waitSince[t.id]; continue; }
+    if (!w || w.state !== t.wait) { waitSince[t.id] = {state: t.wait, at: now, sent: false}; continue; }
+    if (!w.sent && (t.wait === "limit" || now - w.at >= 30000) && window.Notification && Notification.permission === "granted") {
+      w.sent = true;
+      new Notification(`${WAIT[t.wait][0]} · ${t.project}`, {body: WAIT[t.wait][1], tag: "wait-" + t.id});
+    }
+  }
+}
+// P8-D4: 알림 권한은 첫 클릭 때 묻는다(브라우저는 사용자 동작 없이 묻지 못하게 한다)
+document.addEventListener("click", () => { if (window.Notification && Notification.permission === "default") Notification.requestPermission(); }, {once: true});
 // 알림(P3-D6): 처음 보는 human id에만 한 번. 처음 실행 때는 지금 있는 항목을 본 것으로만 기록한다
 function notify(items) {
   let seen = null;
@@ -738,7 +766,6 @@ loadFeed();
 document.querySelectorAll("nav [data-view]").forEach((b) => b.onclick = () => {
   document.querySelectorAll("nav [data-view]").forEach((x) => x.classList.toggle("on", x === b));
   for (const v of ["vinbox", "vfeed", "vboard", "vparams", "vroles", "vgit"]) $(v).hidden = v !== b.dataset.view;
-  if (b.dataset.view === "vinbox" && window.Notification && Notification.permission === "default") Notification.requestPermission();
   if (b.dataset.view === "vinbox" || b.dataset.view === "vfeed") { feedTag = null; loadFeed(); }
   if (b.dataset.view === "vfeed") loadRules();
   if (b.dataset.view === "vparams") loadParams();
