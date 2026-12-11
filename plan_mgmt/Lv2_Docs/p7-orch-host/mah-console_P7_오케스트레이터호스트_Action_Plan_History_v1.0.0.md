@@ -97,7 +97,7 @@
 - [ ] p7-A5 지난 세션 목록·이어 가기(실행 중 제외) + 테스트
 - [ ] p7-A6 호스트 전환 + 테스트(가짜 호스트)
 - [ ] p7-A7 화면(호스트 선택·[지난 세션]·[호스트 전환])
-- [ ] p7-A8 하네스 측 §6 (하네스 저장소 커밋)
+- [x] p7-A8 하네스 측 §6 (하네스 저장소 커밋)
 - [ ] p7-A9 실측: codex 📁 탭에서 하네스 작업 하나를 claude-main 경유까지 실행, claude→codex 전환 후 같은 작업 재진입
 
 ## 10. 진행 기록
@@ -111,4 +111,5 @@
   - 실측 4: `-s workspace-write --add-dir <폴더>`로 그 폴더에 파일 쓰기가 된다 → 📁 탭은 `--add-dir <하네스>`, 더 넓은 샌드박스는 쓰지 않는다.
   - 실측 5: 하네스 작업이라 p7-A8에서 확인.
 - 2026-12-11 구현(브랜치 feat/orchestrator-host): 721e16b(호스트·codex 인자·배정 host), 5c1003a(지난 세션·이어 가기·호스트 전환 API), 화면(＋ 호스트 선택·🕘 지난 세션·🔁 호스트 전환). P7-D3 단순화: 탭 재시작 자동 재개는 넣지 않고 🕘 목록으로 대신(기존 claude 재시작 동작 유지). pty 실측: 대화형 codex는 사용자 설정 샌드박스에서 `--add-dir`를 무시함 → 📁 codex 탭에 `-s workspace-write`를 붙임.
-- 남은 것: 화면 실측(브라우저), codex 📁 탭 안내 반영 재확인, p7-A8 하네스(AGENTS.md·claude-main 읽기 전용 CLI·task-claim이 CODEX_THREAD_ID·codex.exe를 소유자로 인식), p7-A9. P8 전체.
+- 2026-12-11 p7-A8 하네스(브랜치 feat/orchestrator-host, `D:\AI\multiagent-harness-orch`): ebcb987(task-claim이 `CODEX_THREAD_ID`·codex.exe를 소유자로 인식, scheduler가 소유 이미지로 생존 판정), 69e9fa1(Claude 밖 오케스트레이터의 claude-main 읽기 호출을 디스패처 `read_cli`로, `AGENTS.md`), 622c229(reviewer 슬롯 Claude 검토자 `claude-critic` — Codex 오케스트레이터의 교차 벤더 검토, 이름에 critic이 있어 G11 상한 적용). 하네스 검증: server 프로필 셸 테스트 전부·pytest 166 통과, laptop 프로필 셸 테스트 전부 통과. 실측 5(실제 `claude -p` 결과 형식)는 p7-A9에서 실제 호출로 확인.
+- 남은 것: 화면 실측(브라우저), codex 📁 탭 안내 반영 재확인, p7-A9(워커 실제 호출이라 사용자 승인 필요). P8 전체. 병합은 하네스 먼저.
