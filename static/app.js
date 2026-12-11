@@ -899,6 +899,12 @@ async function loadAssign() {
   renderAssign();
 }
 const shortVer = (id) => id.replace(/^claude-[a-z]+-/, "").replace(/-/g, ".");  // claude-opus-5-5 → 5.5
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+function orchLabel(m) {  // 별칭 opus → "Latest Opus (5.5)", 버전 고정 claude-opus-5-5 → "Opus 5.5 (버전 고정)"
+  if (m.resolves_to) return `Latest ${cap(m.id)} (${shortVer(m.resolves_to)})`;
+  const f = /^claude-([a-z]+)-/.exec(m.id);
+  return f ? `${cap(f[1])} ${shortVer(m.id)} (버전 고정)` : m.id;
+}
 function card(m, inSlot) {
   const c = el("div", "model" + (m.assignable && !m.gone ? "" : " off") + (m.gone ? " gone" : ""));
   const dot = el("span", "vdot");
@@ -924,7 +930,7 @@ function renderAssign() {
   // 오케스트레이터: Claude Code 별칭만(P2B-D6)
   const sel = $("orch");
   const opts = [["", "기본 모델"], ...A.models.filter((m) => (m.via === "claude" || m.via === "codex") && !m.gone)  // P7-D5: 모델의 실행 경로가 곧 호스트
-    .map((m) => [m.id, (m.via === "codex" ? "Codex · " : "") + (m.resolves_to ? `${m.id} → ${m.resolves_to}` : m.id)])];
+    .map((m) => [m.id, (m.via === "codex" ? "Codex · " : "") + orchLabel(m)])];
   sel.replaceChildren(...opts.map(([v, t]) => { const o = el("option", "", t); o.value = v; return o; }));
   sel.value = aform.orchestrator || "";
   sel.onchange = () => { aform.orchestrator = sel.value || null; renderAssign(); };
