@@ -39,7 +39,7 @@ def test_ranges_match_harness_limits():
     for name, (lo, hi) in r.SESSIONS_LIMITS.items():
         assert (items[f"policy.sessions.{name}"]["min"], items[f"policy.sessions.{name}"]["max"]) == (lo, hi)
     timeouts = sorted(k for k in items if k.endswith(".timeout"))
-    assert timeouts == ["backends.workers.codex-critic.timeout", "backends.workers.codex-main.timeout",
+    assert timeouts == ["backends.workers.claude-critic.timeout", "backends.workers.codex-critic.timeout", "backends.workers.codex-main.timeout",
                         "backends.workers.gemini.timeout", "backends.workers.local.timeout"]  # timeout이 있는 워커만(local은 하네스 8b)
     assert all((items[k]["min"], items[k]["max"]) == (60, 3600) for k in timeouts)
 
