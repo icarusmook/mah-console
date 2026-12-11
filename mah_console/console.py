@@ -7,8 +7,8 @@ BUFFER_LIMIT = 256 * 1024  # 다시 접속했을 때 보여 줄 최근 출력(�
 
 
 class Console:
-    def __init__(self, argv, cwd, on_exit=None, env=None):
-        self.argv, self.cwd, self.on_exit, self.env = argv, cwd, on_exit, env
+    def __init__(self, argv, cwd, on_exit=None, env=None, on_start=None):
+        self.argv, self.cwd, self.on_exit, self.env, self.on_start = argv, cwd, on_exit, env, on_start
         self.listener = None  # 출력 바이트를 받는 함수(리더 스레드에서 호출). 연결이 없으면 None
         self._buf = bytearray()
         self._lock = threading.Lock()
@@ -26,6 +26,8 @@ class Console:
     def start(self, cols=80, rows=24):
         self.exit_code = None
         self._proc = PtyProcess.spawn(self.argv, cwd=self.cwd, env=self.env, dimensions=(rows, cols))
+        if self.on_start:  # 새 프로세스 PID를 알린다(codex 탭 소유 파일, P7)
+            self.on_start(self._proc.pid)
         threading.Thread(target=self._read, args=(self._proc,), daemon=True).start()
 
     def restart(self):

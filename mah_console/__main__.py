@@ -102,6 +102,17 @@ def tabs_file():
     return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "mah-console" / "tabs.json"
 
 
+def codex_owner(folder):
+    """codex 탭의 작업 소유 표식(P7, p7-A9 실측): Windows codex는 셸 명령을 샌드박스 서비스로 띄워 하네스 task-claim이
+    조상에서 codex.exe를 못 찾는다. 탭마다 파일 경로를 환경변수로 넘기고, 콘솔이 뜰 때마다 그 프로세스(cmd.exe)를 적는다."""
+    path = Path(folder) / f"{secrets.token_hex(8)}.json"  # ponytail: 끝난 탭 파일은 지우지 않는다(수십 바이트), 쌓이면 시작 시 정리
+
+    def on_start(pid):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"pid": pid, "image": "cmd.exe"}), encoding="utf-8")
+    return {"MAH_OWNER_FILE": str(path)}, on_start
+
+
 def make_server(app):
     return uvicorn.Server(uvicorn.Config(app, log_level="warning", ws="websockets"))
 
@@ -140,9 +151,10 @@ def main():
     def tab_console(prompt=None, resume=None, cwd=None, plain=False, host="claude"):
         if not exes.get(host):
             raise OSError(f"{host} 실행 파일을 찾을 수 없음")
+        extra, on_start = codex_owner(assign.state_dir() / "owners") if host == "codex" and not plain else ({}, None)
         return Console(tab_argv(exes[host], prompt, resume, assign.orchestrator_model(host),
                                 args.harness if cwd and not plain else None, host),
-                       cwd=cwd or args.harness, env=env if plain else tab_env)
+                       cwd=cwd or args.harness, env={**(env if plain else tab_env), **extra}, on_start=on_start)
     tabs = Tabs(tabs_file(), tab_console, lambda: session_limit(args.harness), lambda: active_projects(tasks),
                 home=args.harness)
     shell_console = Console([shell, "-NoLogo"], cwd=args.harness, env=env)  # PowerShell은 처음 열 때 시작

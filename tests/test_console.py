@@ -52,3 +52,15 @@ def test_env_is_passed():
     c = Console(["cmd", "/c", "echo [%MAHX%]"], cwd=".", env={**os.environ, "MAHX": "ok"})
     c.start()
     assert wait_for(lambda: b"[ok]" in c.buffer())
+
+
+def test_on_start_gets_cmd_pid():
+    import subprocess
+    seen = []
+    c = Console(["cmd"], cwd=".", on_start=seen.append)
+    c.start()
+    try:
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {seen[0]}", "/NH", "/FO", "CSV"], capture_output=True, text=True).stdout
+        assert seen == [c.pid] and out.lower().startswith('"cmd.exe"')
+    finally:
+        c.stop()

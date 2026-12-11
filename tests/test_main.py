@@ -121,3 +121,12 @@ def test_tab_argv_codex_host():
     assert a[:8] == ["cmd", "/c", "codex", "-s", "workspace-write", "--add-dir", r"D:\H", "-c"] and len(a) == 9
     a = a[2:]  # 아래 검사는 안내 문장 위치(6)를 본다
     assert a[6].startswith("developer_instructions=") and "AGENTS.md" in a[6] and not set(a[6]) & set('&|<>^%"')
+
+
+def test_codex_owner_file_records_console_pid(tmp_path):
+    # P7 p7-A9: 하네스 task-claim이 MAH_OWNER_FILE에서 codex 탭의 소유 프로세스를 읽는다
+    import json
+    from mah_console.__main__ import codex_owner
+    env, on_start = codex_owner(tmp_path / "owners")
+    on_start(4321)
+    assert json.loads(open(env["MAH_OWNER_FILE"], encoding="utf-8").read()) == {"pid": 4321, "image": "cmd.exe"}
