@@ -28,7 +28,6 @@ body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,"M
 .btn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px}
 .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 .btn:disabled{opacity:.45;cursor:default}
-.badge.newver{color:var(--bad)}
 /* 로컬 LLM 메모리 예산(P5) */
 .mem{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--chip);font-size:11px;margin:6px 0}
 .mem>div{display:flex;align-items:center;padding:0 6px;white-space:nowrap;overflow:hidden;color:#fff}
@@ -117,23 +116,10 @@ body.noleft #left,body.noleft #split{display:none}body.noleft #console{flex:1;wi
 #pdiff table,#adiff table{border-collapse:collapse;font-size:12px;width:100%}
 #pdiff td,#pdiff th,#adiff td,#adiff th{border:1px solid var(--line);padding:3px 6px;text-align:left}
 /* 역할 배정(P2b) — 목업 그대로 */
-.vtabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 6px;align-items:center}
-.vt{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:16px;padding:3px 10px;cursor:pointer;font-size:12px}
-.vt.on{border-color:var(--accent);background:var(--chip)}
-.vtabs input{flex:1;min-width:120px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:16px;padding:4px 10px;font-size:12px}
-.palette{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border:1px dashed var(--line);border-radius:10px;min-height:48px;max-height:150px;overflow:auto;align-content:flex-start}
-.palette.over,.slot.over{border-color:var(--accent);background:var(--chip)}
-.model{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);cursor:grab;font-size:13px;user-select:none}
-.model .vdot{width:8px;height:8px;border-radius:50%}
-.model.off{opacity:.45;cursor:not-allowed}.model.gone{text-decoration:line-through}
-.older{width:100%}.older summary{font-size:12px;color:var(--muted);cursor:pointer}.older[open]{display:flex;flex-wrap:wrap;gap:8px}.older[open] summary{width:100%}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:8px}
-.slot{background:var(--panel);border:2px dashed var(--line);border-radius:10px;padding:10px;min-height:86px}
+.slot{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+.pick{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.pick select{font-size:12px;padding:3px 6px}
 .slot .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:600;gap:6px;font-size:13px}
-.slot .model{flex-wrap:wrap;cursor:default}
-.eff{display:flex;gap:2px;margin-left:auto}
-.eff b{font-size:10px;font-weight:600;padding:1px 5px;border-radius:4px;background:var(--chip);color:var(--muted);cursor:pointer}
-.eff b.on{background:var(--accent);color:#fff}
 #amsg.ok,#pmsg.ok{color:var(--ok)}#amsg.bad{color:var(--bad)}
 .pact{margin:10px 0}
 #pmsg.bad{color:var(--bad)} #pmsg.ok{color:var(--ok)}
