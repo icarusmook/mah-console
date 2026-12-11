@@ -144,6 +144,7 @@ def test_claude_tab_settings_and_argv(tmp_path):
     assert s["autoContinueAtUsageLimit"] is True and json.loads(open(off, encoding="utf-8").read())["autoContinueAtUsageLimit"] is False
     assert set(s["hooks"]) == {"Notification", "UserPromptSubmit", "PostToolUse", "Stop"}
     assert all('"$MAH_SIGNAL_FILE"' in h["hooks"][0]["command"] for h in sum(s["hooks"].values(), []))
-    assert signal_env(tmp_path)["MAH_SIGNAL_FILE"] != signal_env(tmp_path)["MAH_SIGNAL_FILE"]
+    assert signal_env(tmp_path / "sig")["MAH_SIGNAL_FILE"] != signal_env(tmp_path / "sig")["MAH_SIGNAL_FILE"]
+    assert (tmp_path / "sig").is_dir()  # 훅의 > 리다이렉트는 폴더를 만들지 않는다(p8 실측)
     a = tab_argv("claude", "go", settings=on)
     assert a[3:5] == ["--settings", on] and a[-1] == "go"

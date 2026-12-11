@@ -71,7 +71,8 @@ def tab_settings(folder, auto_continue):
 
 
 def signal_env(folder):
-    """claude 탭의 대기 신호 파일 경로(P8-D3). 탭 콘솔이 뜰 때마다 새 경로."""
+    """claude 탭의 대기 신호 파일 경로(P8-D3). 탭 콘솔이 뜰 때마다 새 경로. 훅은 폴더를 만들지 않으므로 여기서 만든다."""
+    Path(folder).mkdir(parents=True, exist_ok=True)
     return {"MAH_SIGNAL_FILE": str(Path(folder) / f"{secrets.token_hex(8)}.txt")}
 
 
