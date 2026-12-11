@@ -98,7 +98,7 @@
 - [ ] p7-A6 호스트 전환 + 테스트(가짜 호스트)
 - [ ] p7-A7 화면(호스트 선택·[지난 세션]·[호스트 전환])
 - [x] p7-A8 하네스 측 §6 (하네스 저장소 커밋)
-- [ ] p7-A9 실측: codex 📁 탭에서 하네스 작업 하나를 claude-main 경유까지 실행, claude→codex 전환 후 같은 작업 재진입
+- [x] p7-A9 실측: codex 📁 탭에서 하네스 작업 하나를 claude-main 경유까지 실행, claude→codex 전환 후 같은 작업 재진입
 
 ## 10. 진행 기록
 
@@ -112,4 +112,10 @@
   - 실측 5: 하네스 작업이라 p7-A8에서 확인.
 - 2026-12-11 구현(브랜치 feat/orchestrator-host): 721e16b(호스트·codex 인자·배정 host), 5c1003a(지난 세션·이어 가기·호스트 전환 API), 화면(＋ 호스트 선택·🕘 지난 세션·🔁 호스트 전환). P7-D3 단순화: 탭 재시작 자동 재개는 넣지 않고 🕘 목록으로 대신(기존 claude 재시작 동작 유지). pty 실측: 대화형 codex는 사용자 설정 샌드박스에서 `--add-dir`를 무시함 → 📁 codex 탭에 `-s workspace-write`를 붙임.
 - 2026-12-11 p7-A8 하네스(브랜치 feat/orchestrator-host, `D:\AI\multiagent-harness-orch`): ebcb987(task-claim이 `CODEX_THREAD_ID`·codex.exe를 소유자로 인식, scheduler가 소유 이미지로 생존 판정), 69e9fa1(Claude 밖 오케스트레이터의 claude-main 읽기 호출을 디스패처 `read_cli`로, `AGENTS.md`), 622c229(reviewer 슬롯 Claude 검토자 `claude-critic` — Codex 오케스트레이터의 교차 벤더 검토, 이름에 critic이 있어 G11 상한 적용). 하네스 검증: server 프로필 셸 테스트 전부·pytest 166 통과, laptop 프로필 셸 테스트 전부 통과. 실측 5(실제 `claude -p` 결과 형식)는 p7-A9에서 실제 호출로 확인.
-- 남은 것: 화면 실측(브라우저), codex 📁 탭 안내 반영 재확인, p7-A9(워커 실제 호출이라 사용자 승인 필요). P8 전체. 병합은 하네스 먼저.
+- 2026-12-11 p7-A9 실측(브랜치 콘솔을 따로 된 상태 폴더로 띄움, 브랜치 하네스, 사용자 승인 claude-main·claude-critic 각 1회):
+  - 화면: ＋ 호스트 토글·Codex 배지·🕘 지난 세션 목록과 이어 가기·🔁 전환 버튼이 동작. codex 첫 실행에 업데이트 안내(Skip)·폴더 신뢰(사용자 승인 후 신뢰)·훅 검토(신뢰 안 함) 질문이 차례로 뜬다.
+  - 발견 1: Windows codex는 셸 명령을 샌드박스 서비스가 별도 계정 `CodexSandboxOffline`(네트워크 없음)으로 띄운다 → 조상에 codex.exe가 없어 task-claim 실패. 수정: 탭이 `MAH_OWNER_FILE`에 탭 프로세스(cmd.exe) pid를 적고 task-claim이 읽음(mah-console 8d51d9b, 하네스 dd268ef).
+  - 발견 2: 그 계정은 사용자 `claude`·`python`·인증·네트워크를 못 써 디스패처 호출이 exit 127. 수정(사용자 A안 결정): AGENTS.md에 `call_worker.sh`는 샌드박스 밖 실행을 요청하라고 적음(하네스 3991a4d). 그 뒤 claude-main(read_cli)·claude-critic 호출 성공, critic이 줄 번호 근거로 revise 판정 — 교차 벤더 검토 동작. 실측 5: read_cli 결과는 디스패처 envelope로 result.md에 저장됨.
+  - 호스트 전환: Codex→Claude(🔁, codex는 /quit 뒤) → Claude가 1단계 후 idle → Claude→Codex(🔁) → Codex가 재진입 프로토콜로 죽은 소유자 인계([DECISION])·2단계·done·release.
+  - 남은 관찰: 샌드박스 안 `tasklist`는 접근 거부라 소유자 status가 unknown(죽음으로 보지 않음 — 안전 쪽). harness-on 스킬이 master 하네스 경로(`D:\AI\multiagent-harness\`)를 박아 두어 브랜치 하네스와 다르게 안내함(병합 뒤엔 같아짐). 빠르게 긴 한글을 입력하면 터미널 입력 글자 순서가 섞이는 현상(브라우저 자동 입력에서 관찰, 사람 입력 재현은 미확인).
+- 남은 것: P8 전체. 병합은 하네스 먼저(사용자 확인 뒤).
