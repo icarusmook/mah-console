@@ -86,3 +86,4 @@
 - 2026-12-11 구현(브랜치 feat/orchestrator-host): 110e8bc(waits.py — codex 한도 문구·리셋 시각, OSC 상태, claude 신호 파일), 4c31a94(claude 탭 전용 설정: autoContinueAtUsageLimit·훅 4종(Notification·UserPromptSubmit·PostToolUse·Stop, 상태 낱말만 씀), codex 탭 OSC 알림 인자, ⏱ 켬일 때 codex 한도 탭을 리셋 1분 뒤 고정 문구로 1회 깨움, 탭 목록 `wait`), b1a8808(탭 배지 📥·🔔 승인 대기·💬 입력 대기·⏳ 한도, 30초 넘는 대기·한도 알림, 알림 권한은 첫 클릭 때), c94405a(신호 폴더 미리 만들기 — 실제 실행에서 발견).
 - 2026-12-11 p8-A5 일부: 브랜치 콘솔에서 claude 탭(전용 설정)이 정상 기동, 신호 busy→idle→`idle_prompt`, 💬 배지 확인. codex 탭 턴 끝 → 💬 배지 확인. 남은 것: 🔔 승인 대기 배지·알림(권한 질문 상황), 실제 한도 리셋 자동 재개(기회가 올 때).
   - 관찰: claude→codex 🔁 전환에서 codex가 훅 검토 질문 뒤 전환 프롬프트를 "Conversation interrupted"로 끊은 적이 있다(p7-A9 때는 이어짐, 원인 미확인). 전환 뒤 화면을 확인하라는 안내가 필요할 수 있다.
+- 2026-12-12 master 병합·푸시(P7과 함께). p8-A5 남은 것(승인 배지·알림, 실제 한도 리셋 자동 재개)은 기회가 올 때 확인한다.

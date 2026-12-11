@@ -89,14 +89,14 @@
 
 ## 9. 실행 체크리스트
 
-- [ ] 🔬 실측 1~5
-- [ ] p7-A1 호스트 표 + `tab_argv` 이동, claude argv가 기존과 같음을 테스트(회귀)
-- [ ] p7-A2 codex 탭 실행·모델·📁 안내 + 테스트
-- [ ] p7-A3 탭 기록 `host`·세션 id, 재개(claude·codex) + 테스트
-- [ ] p7-A4 역할 배정 `{host, model}` 하위 호환 + 테스트(옛 형식 파일)
-- [ ] p7-A5 지난 세션 목록·이어 가기(실행 중 제외) + 테스트
-- [ ] p7-A6 호스트 전환 + 테스트(가짜 호스트)
-- [ ] p7-A7 화면(호스트 선택·[지난 세션]·[호스트 전환])
+- [x] 🔬 실측 1~5
+- [x] p7-A1 호스트 표 + `tab_argv` 이동, claude argv가 기존과 같음을 테스트(회귀)
+- [x] p7-A2 codex 탭 실행·모델·📁 안내 + 테스트
+- [x] p7-A3 탭 기록 `host`·세션 id, 재개(claude·codex) + 테스트
+- [x] p7-A4 역할 배정 `{host, model}` 하위 호환 + 테스트(옛 형식 파일)
+- [x] p7-A5 지난 세션 목록·이어 가기(실행 중 제외) + 테스트
+- [x] p7-A6 호스트 전환 + 테스트(가짜 호스트)
+- [x] p7-A7 화면(호스트 선택·[지난 세션]·[호스트 전환])
 - [x] p7-A8 하네스 측 §6 (하네스 저장소 커밋)
 - [x] p7-A9 실측: codex 📁 탭에서 하네스 작업 하나를 claude-main 경유까지 실행, claude→codex 전환 후 같은 작업 재진입
 
@@ -119,3 +119,5 @@
   - 호스트 전환: Codex→Claude(🔁, codex는 /quit 뒤) → Claude가 1단계 후 idle → Claude→Codex(🔁) → Codex가 재진입 프로토콜로 죽은 소유자 인계([DECISION])·2단계·done·release.
   - 남은 관찰: 샌드박스 안 `tasklist`는 접근 거부라 소유자 status가 unknown(죽음으로 보지 않음 — 안전 쪽). harness-on 스킬이 master 하네스 경로(`D:\AI\multiagent-harness\`)를 박아 두어 브랜치 하네스와 다르게 안내함(병합 뒤엔 같아짐). 빠르게 긴 한글을 입력하면 터미널 입력 글자 순서가 섞이는 현상(브라우저 자동 입력에서 관찰, 사람 입력 재현은 미확인).
 - 남은 것: P8 전체. 병합은 하네스 먼저(사용자 확인 뒤).
+- 2026-12-12 병합·푸시(사용자 승인): 하네스 main `2377981`(원격의 다른 커밋 3개를 먼저 받음, 겹치는 파일 없음), mah-console master fast-forward. 병합 뒤 `test_params`의 timeout 워커 목록에 claude-critic을 더함(`23b8ddc`). pytest 181건 통과. worktree 두 개와 `feat/orchestrator-host` 브랜치는 지움.
+- 2026-12-12 gemini 호스트 보류(사용자 결정). 다시 할 때: Antigravity CLI(`agy`, 이 PC 1.5.29)로 붙인다 — Gemini CLI는 개인 계정 지원 종료. `agy`도 `AGENTS.md`를 읽으므로 하네스 AGENTS.md를 호스트별로 나눠야 하고, 대화형·재개·안내·권한·한도 문구 실측이 먼저다. agy는 한도를 한 풀로 써 gemini 워커와 나눈다.

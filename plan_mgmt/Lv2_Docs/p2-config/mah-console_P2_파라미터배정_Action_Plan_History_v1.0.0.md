@@ -147,3 +147,8 @@ P2b를 지금 설계하지 않는 이유는 두 가지다.
 - 2026-11-30 하네스 5a·8a 완료로 P2b 착수(사용자 "바로 진행하자") → 1.2.0. §5를 결정 P2B-D1~D7·체크리스트로 개정.
 - 2026-11-30 P2b 구현 완료 → 1.3.0. 설계 `2a5b874`, A1 `cb88a3e`, A2·A3 `66a71f5`, A4 `6f7c346`. pytest 118건 통과.
   - p2b-A5 실측(Chrome, 실제 마우스 끌어 놓기): [목록 새로고침]이 하네스 `models.py --refresh`를 돌려 수집 시각이 바뀌었다(Codex free 계정이라 살아 있는 Codex 모델은 `gpt-6-luna`뿐, 나머지는 중단 표시). `gpt-6-luna`를 engineer에 놓자 기본 레벨 medium·diff가 나왔고, strategist에 놓자 "claude 모델만" 안내가 뜨고 배정은 바뀌지 않았다. 저장 → `assignments.json`에 `worker: codex-main`이 채워졌고 `profile-check.sh`가 `approval: ok engineer=gpt-6-luna`. 임시 하네스 사본에서 `slot: engineer` brief로 게이트(`MAH_GATE_CHECK_ONLY`)가 `approval: policy`·`gpt-6-luna`·medium을 냈고 ledger는 그대로였다. 오케스트레이터 opus 저장 → 새 탭 명령 `claude --model opus`. 실측 뒤 기록을 지워 `approval: none`으로 되돌렸다.
+- 2026-12-12 역할 배정 개정(사용자 요청, 커밋 63a2f73·9aa1b95·1cd54ac·da6772e·45a8d54, 하네스 4034bb9):
+  - Claude 버전 고정 모델(`claude-opus-5-5` 등)을 하네스 모델 목록에서 뺐다. 별칭이 최신을 따라가고, 이전 버전을 쓸 일이 없다(사용자 결정). 별칭은 `Latest Opus (5.5)`처럼 목록 기준 버전을 함께 보인다.
+  - 카드 끌어 놓기 팔레트를 벤더 → 모델 → 버전 → 추론 수준 드롭다운으로 바꿨다(오케스트레이터·슬롯 공통). 모델·버전은 ID에서 나눈다(`gpt-6-luna` → Luna·6, 별칭 → `Latest (5.5)`, 실제 호출에서 더 새 버전을 보면 `· 실제 5.6`). 벤더를 고르면 최신 버전·추론 수준을 고를 수 있는 모델이 기본이다. 벤더 색 표시. 빠진 것: NEW·중단·크기 배지, 검색, 배정 불가 모델 목록(로컬은 메모리 예산에서 보인다).
+  - 오케스트레이터 추론 수준: 기록 `orchestrator.effort`(그 모델의 levels 안), 새 탭에 claude `--effort`, codex `-c model_reasoning_effort=`. 없으면 CLI 사용자 설정. P2B-D6을 이렇게 넓힌다.
+  - 실측: 별도 상태 폴더 콘솔에서 Codex 버전 전환·슬롯 선택·저장(`"effort": "high"` 기록) 확인. 새 탭에 실제로 적용되는지는 사용자 콘솔 재시작 뒤 확인. pytest 182건 통과.
