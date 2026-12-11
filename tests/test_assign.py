@@ -69,7 +69,15 @@ def test_save_fills_worker_and_harness_accepts(h):
     assert s["slots"] == {"reviewer": {"model": "gpt-6.2-sol", "effort": "medium"}} and s["orchestrator"] == "opus"
     rec = json.loads(assign._path().read_text(encoding="utf-8"))
     assert rec["slots"]["reviewer"]["worker"] == "codex-critic"
-    assert assign.orchestrator_model() == "opus"
+    assert assign.orchestrator_model() == "opus" and assign.orchestrator_effort() is None
+
+
+def test_orchestrator_effort_saved_and_checked(h):
+    s = assign.save(h, {"orchestrator": "opus", "orchestrator_effort": "high", "slots": {}}, "", check)
+    assert s["orchestrator_effort"] == "high" and assign.orchestrator_effort() == "high"
+    assert assign.orchestrator_effort("codex") is None  # 다른 호스트 탭에는 주지 않는다
+    with pytest.raises(assign.Invalid):
+        assign.save(h, {"orchestrator": "opus", "orchestrator_effort": "ultra", "slots": {}}, s["hash"], check)
 
 
 def test_harness_rejection_restores_previous_record(h):

@@ -75,6 +75,7 @@ def state(harness, now=None):
     slots = rec.get("slots") if isinstance(rec.get("slots"), dict) else {}
     return {"models": models, "collected_at": collected, "error": error, "hash": _hash(raw),
             "orchestrator": (rec.get("orchestrator") or {}).get("model") if isinstance(rec.get("orchestrator"), dict) else None,
+            "orchestrator_effort": (rec.get("orchestrator") or {}).get("effort") if isinstance(rec.get("orchestrator"), dict) else None,
             "slots": {s: {"model": e.get("model"), "effort": e.get("effort")} for s, e in slots.items() if isinstance(e, dict)},
             "slot_order": SLOTS, "worker": [{"slot": s, "vendor": v, "worker": w} for (s, v), w in WORKER.items()]}
 
@@ -100,9 +101,9 @@ def refresh(harness, python):
 def _orchestrator():
     try:
         o = json.loads(_path().read_text(encoding="utf-8-sig")).get("orchestrator") or {}
-        return o.get("host") or "claude", o.get("model")  # host가 없으면 claude(P7-D5, 이전 기록 호환)
+        return o.get("host") or "claude", o.get("model"), o.get("effort")  # host가 없으면 claude(P7-D5, 이전 기록 호환)
     except (OSError, ValueError, AttributeError):
-        return "claude", None
+        return "claude", None, None
 
 
 def orchestrator_host():
@@ -113,14 +114,20 @@ def orchestrator_host():
 
 def orchestrator_model(host="claude"):
     """그 호스트 콘솔 탭에 줄 --model 값(P2B-D6). 배정된 오케스트레이터가 다른 호스트거나 기록이 없거나 깨졌으면 None(기본 모델)."""
-    h, m = _orchestrator()
+    h, m, _ = _orchestrator()
     if h != host:
         return None
     return m if isinstance(m, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,60}", m) else None
 
 
+def orchestrator_effort(host="claude"):
+    """그 호스트 탭에 줄 추론 수준. 모델이 배정돼 있을 때만, 낱말(소문자)만 — 아니면 None(CLI 사용자 설정)."""
+    e = _orchestrator()[2]
+    return e if orchestrator_model(host) and isinstance(e, str) and re.fullmatch(r"[a-z]{1,10}", e) else None
+
+
 def save(harness, body, base_hash, check_fn):
-    """body: {orchestrator: id|None, slots: {슬롯: {model, effort}}}. 저장 절차는 P2a와 같다(P2B-D2)."""
+    """body: {orchestrator: id|None, orchestrator_effort?, slots: {슬롯: {model, effort}}}. 저장 절차는 P2a와 같다(P2B-D2)."""
     with _lock(_path()):
         return _save(harness, body, base_hash, check_fn)
 
@@ -136,6 +143,11 @@ def _save(harness, body, base_hash, check_fn):
     rec = {"version": 1, "slots": {}}
     if orch:
         rec["orchestrator"] = {"model": orch, "host": host}
+        oe = body.get("orchestrator_effort")
+        if oe is not None:
+            if oe not in models[orch]["levels"]:
+                raise Invalid(f"오케스트레이터: 레벨 {oe}은 {orch}이 지원하지 않음")
+            rec["orchestrator"]["effort"] = oe
     for slot, e in slots.items():
         if slot not in SLOTS or not isinstance(e, dict) or not isinstance(e.get("model"), str):
             raise Invalid(f"{slot}: 슬롯·모델이 올바르지 않음")

@@ -34,20 +34,22 @@ HARNESS_HINT = ("이 세션의 작업 폴더는 대상 프로젝트다. 하네�
                 "하네스 스크립트는 그 폴더에서 실행한다.")
 
 
-def tab_argv(exe, prompt=None, resume=None, model=None, harness=None, host="claude", settings=None):
+def tab_argv(exe, prompt=None, resume=None, model=None, harness=None, host="claude", settings=None, effort=None):
     """탭 콘솔 명령. model은 역할 배정의 오케스트레이터 모델(P2B-D6, 새로 시작하는 탭부터).
     harness는 📁 콘솔일 때만: 하네스를 추가 폴더로 붙인다(--add-dir는 값을 여러 개 받으므로 다른 옵션 앞에 둔다).
     host codex(P7-D2): 안내는 developer_instructions로 붙인다(재개한 세션에도 남음, P7 실측 1). 재개는 resume 하위 명령.
-    codex는 TUI 알림을 OSC로 켜 탭 대기 상태를 출력에서 읽는다(P8 실측 3). settings는 claude 탭 전용 설정 파일(P8-D2·D3)"""
+    codex는 TUI 알림을 OSC로 켜 탭 대기 상태를 출력에서 읽는다(P8 실측 3). settings는 claude 탭 전용 설정 파일(P8-D2·D3)
+    effort는 역할 배정의 오케스트레이터 추론 수준(없으면 CLI 사용자 설정)"""
     if host == "codex":
         return ["cmd", "/c", exe, *CODEX_NOTIFY,
                 *(["-s", "workspace-write", "--add-dir", harness, "-c", "developer_instructions=" + HARNESS_HINT.format(h=harness, f="AGENTS.md")]
                   if harness else []),
-                *(["-m", model] if model else []), *(["resume", resume] if resume else []), *([prompt] if prompt else [])]
+                *(["-m", model] if model else []), *(["-c", "model_reasoning_effort=" + effort] if effort else []),
+                *(["resume", resume] if resume else []), *([prompt] if prompt else [])]
     return ["cmd", "/c", exe,
             *(["--add-dir", harness, "--append-system-prompt", HARNESS_HINT.format(h=harness, f="CLAUDE.md")] if harness else []),
             *(["--settings", settings] if settings else []),
-            *(["--model", model] if model else []), *(["--resume", resume] if resume else []),
+            *(["--model", model] if model else []), *(["--effort", effort] if effort else []), *(["--resume", resume] if resume else []),
             *([prompt] if prompt else [])]
 
 
@@ -184,7 +186,7 @@ def main():
             settings = tab_settings(assign.state_dir(), bool(auto.enabled))
             extra = signal_env(assign.state_dir() / "signals")
         return Console(tab_argv(exes[host], prompt, resume, assign.orchestrator_model(host),
-                                args.harness if cwd and not plain else None, host, settings),
+                                args.harness if cwd and not plain else None, host, settings, assign.orchestrator_effort(host)),
                        cwd=cwd or args.harness, env={**(env if plain else tab_env), **extra}, on_start=on_start)
     tabs = Tabs(tabs_file(), tab_console, lambda: session_limit(args.harness), lambda: active_projects(tasks),
                 home=args.harness)

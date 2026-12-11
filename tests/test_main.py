@@ -102,6 +102,10 @@ def test_tab_argv_adds_orchestrator_model_only_when_set():
     from mah_console.__main__ import tab_argv
     assert tab_argv("claude") == ["cmd", "/c", "claude"]
     assert tab_argv("claude", "go", "sid", "opus") == ["cmd", "/c", "claude", "--model", "opus", "--resume", "sid", "go"]
+    assert tab_argv("claude", model="opus", effort="high") == ["cmd", "/c", "claude", "--model", "opus", "--effort", "high"]
+    from mah_console.__main__ import CODEX_NOTIFY
+    assert tab_argv("codex", model="gpt-x", host="codex", effort="low")[3 + len(CODEX_NOTIFY):] == \
+        ["-m", "gpt-x", "-c", "model_reasoning_effort=low"]
 
 
 def test_tab_argv_project_folder_adds_harness():
