@@ -23,7 +23,7 @@ class NoCacheStatic(StaticFiles):
         response.headers["Cache-Control"] = "no-cache"
         return response
 
-from mah_console import assign, feed, history, local as local_mod, params, rules, stream
+from mah_console import assign, feed, history, local as local_mod, params, rules, stream, waits
 from mah_console.history import HOSTS
 from mah_console.board import board, etag, task_dir, task_text
 from mah_console.tabs import ANY
@@ -236,7 +236,9 @@ def build_app(harness, token, port, tabs, shell, auto=None, check=None, adopter=
         counts = (await asyncio.to_thread(board, tasks, None, datetime.now(), set()))["counts"]
         a = request.app.state.auto
         empty = {"progress": 0, "queue": 0}
-        return JSONResponse({"tabs": [{**t, **counts.get(t["project"], empty)} for t in tabs.list()],
+        now = datetime.now()
+        wait = lambda t: {"wait": waits.state(tabs.consoles.get(t["id"]), t.get("host", "claude"), now)}  # P8-D3
+        return JSONResponse({"tabs": [{**t, **counts.get(t["project"], empty), **wait(t)} for t in tabs.list()],
                              "running": tabs.running(), "limit": tabs.limit(), "default_host": assign.orchestrator_host(),
                              "autostart": a.enabled if a else None, "autostart_error": a.last_error if a else None})
 

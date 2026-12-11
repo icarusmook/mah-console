@@ -126,3 +126,48 @@ def test_reserve_does_not_write_through_linked_mark(tmp_path):
     os.utime(victim, (1, 1))
     assert reserve(d)
     assert victim.read_text(encoding="utf-8") == '{"keep": 1}'
+
+
+class CodexConsole:
+    def __init__(self, text, osc="done"):
+        self.text, self.osc, self.alive, self.sent, self.pid = text, osc, True, [], 1
+
+    def tail(self):
+        return self.text
+
+    def write(self, s):
+        self.sent.append(s)
+
+    def start(self):
+        pass
+
+
+def limited(tmp_path, text, osc="done", ok=True):
+    from datetime import datetime
+    from mah_console.tabs import Tabs
+    con = CodexConsole(text, osc)
+    tabs = Tabs(tmp_path / "tabs.json", lambda prompt=None, **kw: con, lambda: 2, lambda: [])
+    tabs.get(tabs.add("p", host="codex"))
+    auto = AutoStart(tabs, lambda: "", tmp_path, vendor_ok=lambda v: ok, pause=0)
+    return auto, con, datetime(2026, 12, 11, 21, 10)
+
+
+MSG = "You've hit your usage limit. Try again at 9:05 PM."
+
+
+def test_resume_limited_codex_once_after_reset(tmp_path):
+    from mah_console.autostart import RESUME
+    auto, con, now = limited(tmp_path, MSG)
+    assert auto.resume_limited(now) == ["t1"] and con.sent == [RESUME, "\r"]
+    assert auto.resume_limited(now) == [] and len(con.sent) == 2  # 같은 멈춤에 한 번만
+
+
+def test_resume_limited_waits_or_skips(tmp_path):
+    from datetime import datetime
+    auto, con, now = limited(tmp_path, MSG)
+    assert auto.resume_limited(datetime(2026, 12, 11, 21, 5, 30)) == []  # 리셋 1분 전
+    auto.enabled = False
+    assert auto.resume_limited(now) == []  # ⏱ 끔
+    for args in ((MSG, "Working", True), (MSG, "done", False), ("Try again later. hit your usage limit", "done", True)):
+        auto, con, now = limited(tmp_path, *args)
+        assert auto.resume_limited(now) == [] and con.sent == []  # 일하는 중·사용량 중지·시각 모름

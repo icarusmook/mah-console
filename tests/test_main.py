@@ -115,9 +115,12 @@ def test_tab_argv_project_folder_adds_harness():
 
 def test_tab_argv_codex_host():
     # P7-D2: codex는 -m·resume 하위 명령, 📁 탭은 --add-dir + developer_instructions(AGENTS.md 안내)
-    from mah_console.__main__ import tab_argv
-    assert tab_argv("codex", "go", "sid", "gpt-x", host="codex") == ["cmd", "/c", "codex", "-m", "gpt-x", "resume", "sid", "go"]
+    from mah_console.__main__ import CODEX_NOTIFY, tab_argv
+    n = 3 + len(CODEX_NOTIFY)
+    a = tab_argv("codex", "go", "sid", "gpt-x", host="codex")
+    assert a[3:n] == CODEX_NOTIFY and a[:3] + a[n:] == ["cmd", "/c", "codex", "-m", "gpt-x", "resume", "sid", "go"]
     a = tab_argv("codex", None, None, None, harness=r"D:\H", host="codex")
+    a = a[:3] + a[n:]  # P8: 알림 OSC 설정은 위에서 확인
     assert a[:8] == ["cmd", "/c", "codex", "-s", "workspace-write", "--add-dir", r"D:\H", "-c"] and len(a) == 9
     a = a[2:]  # 아래 검사는 안내 문장 위치(6)를 본다
     assert a[6].startswith("developer_instructions=") and "AGENTS.md" in a[6] and not set(a[6]) & set('&|<>^%"')
@@ -130,3 +133,17 @@ def test_codex_owner_file_records_console_pid(tmp_path):
     env, on_start = codex_owner(tmp_path / "owners")
     on_start(4321)
     assert json.loads(open(env["MAH_OWNER_FILE"], encoding="utf-8").read()) == {"pid": 4321, "image": "cmd.exe"}
+
+
+def test_claude_tab_settings_and_argv(tmp_path):
+    # P8-D2·D3: 탭 전용 --settings — 내장 한도 이어 가기는 ⏱를 따르고, 훅은 신호 파일에 상태만 쓴다
+    import json
+    from mah_console.__main__ import signal_env, tab_argv, tab_settings
+    on, off = tab_settings(tmp_path, True), tab_settings(tmp_path, False)
+    s = json.loads(open(on, encoding="utf-8").read())
+    assert s["autoContinueAtUsageLimit"] is True and json.loads(open(off, encoding="utf-8").read())["autoContinueAtUsageLimit"] is False
+    assert set(s["hooks"]) == {"Notification", "UserPromptSubmit", "PostToolUse", "Stop"}
+    assert all('"$MAH_SIGNAL_FILE"' in h["hooks"][0]["command"] for h in sum(s["hooks"].values(), []))
+    assert signal_env(tmp_path)["MAH_SIGNAL_FILE"] != signal_env(tmp_path)["MAH_SIGNAL_FILE"]
+    a = tab_argv("claude", "go", settings=on)
+    assert a[3:5] == ["--settings", on] and a[-1] == "go"

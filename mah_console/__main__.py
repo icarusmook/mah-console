@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 import webbrowser
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import uvicorn
@@ -34,19 +34,45 @@ HARNESS_HINT = ("이 세션의 작업 폴더는 대상 프로젝트다. 하네�
                 "하네스 스크립트는 그 폴더에서 실행한다.")
 
 
-def tab_argv(exe, prompt=None, resume=None, model=None, harness=None, host="claude"):
+def tab_argv(exe, prompt=None, resume=None, model=None, harness=None, host="claude", settings=None):
     """탭 콘솔 명령. model은 역할 배정의 오케스트레이터 모델(P2B-D6, 새로 시작하는 탭부터).
     harness는 📁 콘솔일 때만: 하네스를 추가 폴더로 붙인다(--add-dir는 값을 여러 개 받으므로 다른 옵션 앞에 둔다).
-    host codex(P7-D2): 안내는 developer_instructions로 붙인다(재개한 세션에도 남음, P7 실측 1). 재개는 resume 하위 명령"""
+    host codex(P7-D2): 안내는 developer_instructions로 붙인다(재개한 세션에도 남음, P7 실측 1). 재개는 resume 하위 명령.
+    codex는 TUI 알림을 OSC로 켜 탭 대기 상태를 출력에서 읽는다(P8 실측 3). settings는 claude 탭 전용 설정 파일(P8-D2·D3)"""
     if host == "codex":
-        return ["cmd", "/c", exe,
+        return ["cmd", "/c", exe, *CODEX_NOTIFY,
                 *(["-s", "workspace-write", "--add-dir", harness, "-c", "developer_instructions=" + HARNESS_HINT.format(h=harness, f="AGENTS.md")]
                   if harness else []),
                 *(["-m", model] if model else []), *(["resume", resume] if resume else []), *([prompt] if prompt else [])]
     return ["cmd", "/c", exe,
             *(["--add-dir", harness, "--append-system-prompt", HARNESS_HINT.format(h=harness, f="CLAUDE.md")] if harness else []),
+            *(["--settings", settings] if settings else []),
             *(["--model", model] if model else []), *(["--resume", resume] if resume else []),
             *([prompt] if prompt else [])]
+
+
+CODEX_NOTIFY = ["-c", "tui.notifications=true", "-c", "tui.notification_method=osc9", "-c", "tui.notification_condition=always"]
+
+
+def tab_settings(folder, auto_continue):
+    """claude 탭 전용 --settings 파일(사용자 설정과 합쳐지고 사용자 파일은 건드리지 않는다).
+    P8-D2: 한도 리셋 뒤 이어 가기는 Claude Code 내장 autoContinueAtUsageLimit(⏱ 스위치를 따름, P8 실측 1).
+    P8-D3: 훅은 탭 환경변수 MAH_SIGNAL_FILE에 상태 낱말만 쓴다(대화 내용 없음). 알림이면 notification_type만"""
+    def hook(cmd):
+        return [{"hooks": [{"type": "command", "command": '[ -n "$MAH_SIGNAL_FILE" ] && ' + cmd}]}]
+    busy = hook('printf busy > "$MAH_SIGNAL_FILE"')
+    s = {"autoContinueAtUsageLimit": auto_continue,
+         "hooks": {"Notification": hook("grep -o '\"notification_type\": *\"[a-z_]*\"' > \"$MAH_SIGNAL_FILE\""),
+                   "UserPromptSubmit": busy, "PostToolUse": busy, "Stop": hook('printf idle > "$MAH_SIGNAL_FILE"')}}
+    path = Path(folder) / f"tab-settings-{'auto' if auto_continue else 'manual'}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(s, indent=1), encoding="utf-8")
+    return str(path)
+
+
+def signal_env(folder):
+    """claude 탭의 대기 신호 파일 경로(P8-D3). 탭 콘솔이 뜰 때마다 새 경로."""
+    return {"MAH_SIGNAL_FILE": str(Path(folder) / f"{secrets.token_hex(8)}.txt")}
 
 
 def check_harness(harness):
@@ -152,8 +178,12 @@ def main():
         if not exes.get(host):
             raise OSError(f"{host} 실행 파일을 찾을 수 없음")
         extra, on_start = codex_owner(assign.state_dir() / "owners") if host == "codex" and not plain else ({}, None)
+        settings = None
+        if host == "claude" and not plain:
+            settings = tab_settings(assign.state_dir(), bool(auto.enabled))
+            extra = signal_env(assign.state_dir() / "signals")
         return Console(tab_argv(exes[host], prompt, resume, assign.orchestrator_model(host),
-                                args.harness if cwd and not plain else None, host),
+                                args.harness if cwd and not plain else None, host, settings),
                        cwd=cwd or args.harness, env={**(env if plain else tab_env), **extra}, on_start=on_start)
     tabs = Tabs(tabs_file(), tab_console, lambda: session_limit(args.harness), lambda: active_projects(tasks),
                 home=args.harness)
@@ -172,12 +202,20 @@ def main():
     except Exception as e:  # 하네스 local_http가 없거나 깨짐 — P5만 끈다
         print(f"mah-console: 로컬 LLM 관리 꺼짐({e})", file=sys.stderr)
         local = None
-    auto = AutoStart(tabs, next_task, tasks)
+    def vendor_ok(vendor):  # P8-D1: 하네스 사용량 판정이 중지면 깨우지 않는다(판정 실패도 중지로 본다)
+        from mah_console.usage import load_gate
+        try:
+            return load_gate(args.harness).resource_gate(Path(args.harness) / "_shared" / "usage.json", vendor,
+                                                         datetime.now(timezone.utc))["action"] != "stop"
+        except Exception:
+            return False
+    auto = AutoStart(tabs, next_task, tasks, vendor_ok=vendor_ok)
     adopter = Adopter(tabs, tasks)
 
     def loop():  # 60초마다 예약 시작 판정(P1-D7)
         while True:
             auto.tick()
+            auto.resume_limited()
             time.sleep(60)
     threading.Thread(target=loop, daemon=True).start()
 
