@@ -64,3 +64,13 @@ def test_on_start_gets_cmd_pid():
         assert seen == [c.pid] and out.lower().startswith('"cmd.exe"')
     finally:
         c.stop()
+
+
+def test_osc_state_and_tail():
+    # P8: codex 상태 OSC를 조각 경계에 걸려도 읽고, tail은 커서 이동을 공백으로 바꾼 글자만 준다
+    c = Console(["cmd"], cwd=".")
+    c._append(b"\x1b]21337;status=Work")
+    c._append(b"ing;indicator=\x07hi\x1b[1Cthere\x1b[31m!")
+    assert c.osc == "Working" and c.tail().endswith("hi there!")
+    c._append(b"\x1b]7501;state=done\x1b\\")
+    assert c.osc == "done"
