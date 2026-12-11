@@ -101,6 +101,7 @@ def test_built_app_serves_page_and_static_but_guards_api():
     tabs = Tabs(Path(tempfile.mkdtemp()) / "tabs.json", lambda prompt=None: Console(["cmd"], cwd="."), lambda: 1, lambda: [])
     c = TestClient(build_app(r"D:\AI\multiagent-harness", TOKEN, 8000, tabs, Console(["cmd"], cwd=".")), base_url=ORIGIN)
     assert "xterm.js" in c.get("/").text and c.get("/static/app.js").status_code == 200 and c.get("/static/app.js").headers["cache-control"] == "no-cache"
+    assert c.get("/static/guide.html").status_code == 200 and "/static/guide.html" in c.get("/").text  # ❓ 설명서
     for path in ("/api/usage", "/api/tabs", "/api/params"):
         assert c.get(path).status_code == 401, path
     c.headers[HEADER] = TOKEN
