@@ -900,11 +900,7 @@ async function loadAssign() {
 }
 const shortVer = (id) => id.replace(/^claude-[a-z]+-/, "").replace(/-/g, ".");  // claude-opus-5-5 → 5.5
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-function orchLabel(m) {  // 별칭 opus → "Latest Opus (5.5)", 버전 고정 claude-opus-5-5 → "Opus 5.5 (버전 고정)"
-  if (m.resolves_to) return `Latest ${cap(m.id)} (${shortVer(m.resolves_to)})`;
-  const f = /^claude-([a-z]+)-/.exec(m.id);
-  return f ? `${cap(f[1])} ${shortVer(m.id)} (버전 고정)` : m.id;
-}
+const orchLabel = (m) => m.resolves_to ? `Latest ${cap(m.id)} (${shortVer(m.resolves_to)})` : m.id;  // opus → "Latest Opus (5.5)"
 function card(m, inSlot) {
   const c = el("div", "model" + (m.assignable && !m.gone ? "" : " off") + (m.gone ? " gone" : ""));
   const dot = el("span", "vdot");
