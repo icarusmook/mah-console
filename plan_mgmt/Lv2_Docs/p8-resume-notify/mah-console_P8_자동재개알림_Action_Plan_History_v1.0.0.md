@@ -66,14 +66,23 @@
 
 ## 6. 실행 체크리스트
 
-- [ ] 🔬 실측 1~3
-- [ ] p8-A1 한도 멈춤 판정(문구 + 게이트) + 테스트(가짜 버퍼·usage)
-- [ ] p8-A2 자동 재개 1회 + 테스트(⏱ 끔이면 안 함, 바쁜 탭이면 대기)
-- [ ] p8-A3 훅 신호(claude·codex) + 테스트(사용자 설정 파일 불변)
-- [ ] p8-A4 탭 배지 3종 + 알림 조건 + 권한 요청 시점
+- [x] 🔬 실측 1~3
+- [x] p8-A1 한도 멈춤 판정(문구 + 게이트) + 테스트(가짜 버퍼·usage)
+- [x] p8-A2 자동 재개 1회 + 테스트(⏱ 끔이면 안 함, 바쁜 탭이면 대기)
+- [x] p8-A3 훅 신호(claude·codex) + 테스트(사용자 설정 파일 불변)
+- [x] p8-A4 탭 배지 3종 + 알림 조건 + 권한 요청 시점
 - [ ] p8-A5 실측: 실제 한도 리셋 1회 자동 재개 확인(기회가 올 때), 권한 질문 배지·알림 확인
 
 ## 7. 진행 기록
 
 - 2026-12-11 초안 0.1.0. T3 Code 벤치마킹 3·4번 반영. 조사 중 워커 재개(scheduler)와 대기함 알림은 이미 있음을 확인해 범위를 빈칸 둘로 줄임.
 - 2026-12-11 승인, 1.0.0으로 올림.
+- 2026-12-11 실측 1~3(claude 2.1.341, codex-cli 0.173.0):
+  - 실측 1 claude: Claude Code에 내장 이어 가기 설정 `autoContinueAtUsageLimit`(boolean, 스키마 검증됨)이 있다 — "usage limit이 세션을 멈추면 리셋을 기다려 자동으로 이어 간다", 반복 한도·24시간 넘는 리셋에는 스스로 멈춘다. → claude 탭은 직접 판정·입력하지 않고 이 설정을 탭 전용 `--settings` 파일로 켠다(⏱를 따름). claude 한도 배지는 넣지 않았다(화면에 Claude 자체 안내가 뜸).
+  - 실측 1 codex: 문구 "You've hit your usage limit … try again at 9:05 PM." 또는 "… at Dec 12th, 2026 9:05 PM."(chrono `%-I:%M %p`·`%b %-d<서수>, %Y %-I:%M %p`). 내장 이어 가기 없음. codex는 무료 플랜이라 하네스 게이트가 한도를 판단하지 않으므로 P8-D1을 "문구 + 문구의 리셋 시각 + 게이트가 중지 아님"으로 구체화했다(시각을 못 읽으면 자동 입력 안 함).
+  - 실측 2: `--settings <파일>`의 Notification 훅이 대화형 탭에서 실행된다. 권한 질문 → `notification_type: permission_prompt`, 턴 끝 60초 → `idle_prompt`. 훅의 `>`는 폴더를 만들지 않는다(신호 폴더를 콘솔이 미리 만듦).
+  - 실측 3: `-c tui.notifications=true -c tui.notification_method=osc9 -c tui.notification_condition=always`면 pty 출력에 `ESC]9;<마지막 메시지>`가 오고, 상태 OSC `ESC]21337;status=Working|Waiting|…`, `ESC]7501;state=done|clear`가 함께 온다. → codex 탭은 훅 없이 출력 스트림에서 상태를 읽는다(P8-D3 구체화).
+  - 샌드박스·설정: 사용자 전역 설정은 바꾸지 않았다. 실측에 쓴 권한 질문은 승인하지 않아 쓰기 없음.
+- 2026-12-11 구현(브랜치 feat/orchestrator-host): 110e8bc(waits.py — codex 한도 문구·리셋 시각, OSC 상태, claude 신호 파일), 4c31a94(claude 탭 전용 설정: autoContinueAtUsageLimit·훅 4종(Notification·UserPromptSubmit·PostToolUse·Stop, 상태 낱말만 씀), codex 탭 OSC 알림 인자, ⏱ 켬일 때 codex 한도 탭을 리셋 1분 뒤 고정 문구로 1회 깨움, 탭 목록 `wait`), b1a8808(탭 배지 📥·🔔 승인 대기·💬 입력 대기·⏳ 한도, 30초 넘는 대기·한도 알림, 알림 권한은 첫 클릭 때), c94405a(신호 폴더 미리 만들기 — 실제 실행에서 발견).
+- 2026-12-11 p8-A5 일부: 브랜치 콘솔에서 claude 탭(전용 설정)이 정상 기동, 신호 busy→idle→`idle_prompt`, 💬 배지 확인. codex 탭 턴 끝 → 💬 배지 확인. 남은 것: 🔔 승인 대기 배지·알림(권한 질문 상황), 실제 한도 리셋 자동 재개(기회가 올 때).
+  - 관찰: claude→codex 🔁 전환에서 codex가 훅 검토 질문 뒤 전환 프롬프트를 "Conversation interrupted"로 끊은 적이 있다(p7-A9 때는 이어짐, 원인 미확인). 전환 뒤 화면을 확인하라는 안내가 필요할 수 있다.
